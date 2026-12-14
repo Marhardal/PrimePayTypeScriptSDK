@@ -1,0 +1,217 @@
+import { randomUUID } from "node:crypto";
+import { errorFromResponse, isObject, parseJson, PrimePayError } from "./errors.js";
+
+// Note the ".js" in the import above even though the file is errors.ts: in ES modules the
+// import names the file that will exist at runtime. TypeScript maps it back to errors.ts.
+
+/**
+ * A JSON object from PrimePay, with fields we have not described yet.
+ *
+ * `Record<string, unknown>` is roughly `Dictionary<string, object>`. As you port methods,
+ * replace it with real interfaces (copy the shapes from your C# models), for example
+ * `interface Payment { reference: string; amount: number; status: string }`.
+ */
+export type PrimePayObject = Record<string, unknown>;
+
+/**
+ * Options for `new Client(...)`.
+ *
+ * An `interface` describes the shape of a plain object. There is no constructor overloading
+ * in TypeScript, so SDKs usually take one options object instead, like a C# options class
+ * with object-initializer syntax: `new Client({ baseUrl, secretKey })`.
+ */
+export interface ClientOptions {
+  /** The PrimePay API base URL, without the version (no "/v1"). */
+  baseUrl: string;
+  /** Your PrimePay secret key. Server-side only: never ship it to a browser or mobile app. */
+  secretKey: string;
+  /** The API version to call. Defaults to "v1". */
+  apiVersion?: string;
+  /** How long to wait for each request, in milliseconds. Defaults to 30000 (30 seconds). */
+  timeoutMs?: number;
+  /**
+   * The `fetch` function to use. Defaults to Node's built-in `fetch`.
+   * Tests pass a fake here, the way you would inject a mock `HttpMessageHandler` in C#.
+   */
+  fetch?: typeof fetch;
+}
+
+/** Options for a GET request. Internal, so not exported. */
+interface GetOptions {
+  /** Query string values. `undefined` values are left out. */
+  query?: Record<string, string | undefined>;
+  /** `false` for endpoints with no version in the path, such as the operators list. */
+  versioned?: boolean;
+}
+
+/**
+ * Client for the PrimePay payments API.
+ *
+ * Every method returns a Promise (the JavaScript `Task<T>`): use `await`, as in C#.
+ * Each resolves to the `data` part of PrimePay's JSON response.
+ *
+ * Errors:
+ * - `TypeError` for missing or invalid arguments, thrown before anything is sent.
+ * - `PrimePayError` when PrimePay rejects a request or sends a response that is not JSON.
+ * - Network problems and timeouts reject with fetch's own errors (for a timeout, an error
+ *   whose `name` is "TimeoutError").
+ *
+ * @example
+ * const client = new Client({ baseUrl: "https://api.primepay.example", secretKey: process.env.PRIMEPAY_SECRET_KEY! });
+ * const operators = await client.listOperators("MW");
+ */
+export class Client {
+  // `readonly` fields assigned in the constructor, like C# readonly fields.
+  readonly baseUrl: string;
+  readonly apiVersion: string;
+  readonly timeoutMs: number;
+  // `#name` is a truly private field: unlike TypeScript's `private`, it cannot be read at
+  // runtime from outside (so the key does not show up in console.log(client)).
+  readonly #secretKey: string;
+  private readonly fetchFn: typeof fetch;
+
+  constructor(options: ClientOptions) {
+    // Destructuring with defaults, like optional parameters `string apiVersion = "v1"` in C#.
+    const { baseUrl, secretKey, apiVersion = "v1", timeoutMs = 30_000 } = options;
+
+    requireText("baseUrl", baseUrl);
+    requireText("secretKey", secretKey);
+    requireText("apiVersion", apiVersion);
+    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+      throw new TypeError("timeoutMs must be a positive number of milliseconds.");
+    }
+
+    this.baseUrl = baseUrl.trim().replace(/\/+$/, "");
+    this.apiVersion = apiVersion.trim().replace(/^\/+|\/+$/g, "");
+    this.timeoutMs = timeoutMs;
+    this.#secretKey = secretKey;
+    // `??` is the same null-coalescing operator as in C#.
+    // The arrow function calls the global fetch at request time, with the right `this`.
+    this.fetchFn = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // Public API. Port the remaining methods from TODO.md here, following these two examples.
+  // ---------------------------------------------------------------------------------------
+
+  /**
+   * Lists the mobile money operators available in a country.
+   *
+   * @param country Two-letter ISO country code, such as "MW". Case and spaces are ignored.
+   * @returns The operators. Use an operator's `shortCode` as `provider` in other methods.
+   * @throws TypeError if `country` is missing or not two letters. PrimePay answers an unknown
+   *   country with an empty list rather than an error, so the SDK checks it before sending.
+   */
+  async listOperators(country: string): Promise<PrimePayObject[]> {
+    requireText("country", country);
+    const code = country.trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(code)) {
+      throw new TypeError("country must be a two-letter ISO code, for example 'MW'.");
+    }
+    // This one endpoint has no version in its path.
+    return this.get<PrimePayObject[]>("mobile-money/operators", { query: { country: code }, versioned: false });
+  }
+
+  /**
+   * Looks up a payment by its PrimePay reference.
+   *
+   * @param reference The payment reference, such as "TXN-...".
+   * @returns The payment.
+   */
+  async getPayment(reference: string): Promise<PrimePayObject> {
+    requireText("reference", reference);
+    // encodeURIComponent is Uri.EscapeDataString: a "/" in the reference cannot change the path.
+    return this.get<PrimePayObject>(`payments/${encodeURIComponent(reference)}`);
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // Private helpers. Every public method goes through `get` or `post`.
+  // `private` works like in C#, but is checked only by the compiler; see #secretKey above for
+  // the runtime-private kind.
+  // ---------------------------------------------------------------------------------------
+
+  /** Builds `${baseUrl}/${apiVersion}/${path}`, or `${baseUrl}/${path}` for unversioned paths. */
+  private url(path: string, versioned: boolean, query?: Record<string, string | undefined>): string {
+    const url = versioned ? `${this.baseUrl}/${this.apiVersion}/${path}` : `${this.baseUrl}/${path}`;
+    if (!query) return url;
+
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(query)) {
+      if (value !== undefined) params.append(key, value);
+    }
+    const text = params.toString();
+    return text ? `${url}?${text}` : url;
+  }
+
+  // `<T>` is a generic type parameter, exactly like `Task<T> GetAsync<T>(...)` in C#.
+  // Note: TypeScript generics are erased at runtime, so `T` is a promise to the compiler,
+  // not a checked cast. The JSON is not validated against T.
+  private async get<T>(path: string, options: GetOptions = {}): Promise<T> {
+    const { query, versioned = true } = options;
+    return this.send<T>(this.url(path, versioned, query), {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${this.#secretKey}`,
+      },
+    });
+  }
+
+  /**
+   * Sends a POST. Every POST carries an Idempotency-Key so PrimePay carries it out only once.
+   * Money-moving methods should REQUIRE the caller's key (see TODO.md); others may fall back
+   * to a random one.
+   */
+  private async post<T>(path: string, body?: unknown, idempotencyKey?: string): Promise<T> {
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+      Authorization: `Bearer ${this.#secretKey}`,
+      "Secret-key": this.#secretKey,
+      "Idempotency-Key": idempotencyKey || randomUUID(),
+    };
+    const init: RequestInit = { method: "POST", headers };
+    if (body !== undefined) {
+      headers["Content-Type"] = "application/json";
+      init.body = JSON.stringify(body);
+    }
+    return this.send<T>(this.url(path, true), init);
+  }
+
+  private async send<T>(url: string, init: RequestInit): Promise<T> {
+    // AbortSignal.timeout cancels the request after timeoutMs, like HttpClient.Timeout.
+    const response = await this.fetchFn(url, { ...init, signal: AbortSignal.timeout(this.timeoutMs) });
+    const text = await response.text();
+    // `?? undefined` turns the header API's `null` into `undefined`, which we use for "no value".
+    const requestId = response.headers.get("x-request-id") ?? undefined;
+
+    if (!response.ok) {
+      throw errorFromResponse(response.status, requestId, text);
+    }
+
+    const body = parseJson(text);
+    if (body === undefined) {
+      throw new PrimePayError("PrimePay returned a response that is not JSON.", {
+        statusCode: response.status,
+        requestId,
+        body: text,
+      });
+    }
+
+    // PrimePay wraps results as { "data": ... }; return just the data.
+    if (isObject(body) && "data" in body) {
+      return body["data"] as T;
+    }
+    return body as T;
+  }
+}
+
+/**
+ * Throws a TypeError if `value` is missing, not a string, or blank.
+ * TypeScript already rejects missing arguments at compile time, but plain JavaScript callers
+ * (and values from `process.env`) can still pass `undefined`, so we check at runtime too.
+ */
+function requireText(name: string, value: unknown): asserts value is string {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new TypeError(`${name} is required.`);
+  }
+}

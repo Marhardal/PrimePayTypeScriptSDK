@@ -1,0 +1,24 @@
+{
+  // tsconfig.json is roughly TypeScript's .csproj: compiler settings for the project.
+  "compilerOptions": {
+    // Language level of the JavaScript we check against. ES2022 runs on Node 18+.
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    // ES modules ("import"/"export"), resolved the way modern bundlers like tsup do.
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    // Like <Nullable>enable</Nullable> plus warnings-as-errors: the strictest type checking.
+    "strict": true,
+    // Array/record lookups may be undefined (arr[5] is T | undefined), closer to C#'s safety.
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    // Only Node's types; we never touch browser APIs (no DOM), because the SDK is server-side.
+    "types": ["node"],
+    // tsc only type-checks ("npm run typecheck"); tsup does the real build into dist/.
+    "noEmit": true
+  },
+  "include": ["src", "test", "examples", "tsup.config.ts", "vitest.config.ts"]
+}

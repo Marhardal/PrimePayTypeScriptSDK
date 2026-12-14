@@ -1,0 +1,247 @@
+import { describe, expect, it } from "vitest";
+import { Client, PrimePayError } from "../src/index.js";
+
+// vitest works like xUnit/NUnit: `describe` groups tests (a test class), `it` is one test
+// (a [Fact]), and `expect(x).toBe(y)` is Assert.Equal(y, x).
+
+/** One request the fake fetch received. */
+interface Call {
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  body: string | undefined;
+}
+
+/**
+ * Builds a client whose `fetch` never touches the network. It records each request in `calls`
+ * and answers with the given status, body and headers. In C# you would fake HttpMessageHandler.
+ */
+function fakeClient(
+  response: { status?: number; body?: unknown; text?: string; headers?: Record<string, string> } = {},
+  options: { apiVersion?: string; baseUrl?: string } = {},
+) {
+  const calls: Call[] = [];
+
+  const fakeFetch: typeof fetch = async (input, init) => {
+    calls.push({
+      url: String(input),
+      method: init?.method ?? "GET",
+      headers: { ...(init?.headers as Record<string, string>) },
+      body: init?.body as string | undefined,
+    });
+    const text = response.text ?? JSON.stringify(response.body ?? { data: {} });
+    return new Response(text, { status: response.status ?? 200, headers: response.headers });
+  };
+
+  const client = new Client({
+    baseUrl: options.baseUrl ?? "https://api.primepay.test/",
+    secretKey: "sk_test_123",
+    apiVersion: options.apiVersion,
+    fetch: fakeFetch,
+  });
+  return { client, calls };
+}
+
+/** Runs `action`, expects it to reject with a PrimePayError, and returns the error. */
+async function catchPrimePayError(action: () => Promise<unknown>): Promise<PrimePayError> {
+  const error = await action().then(
+    () => undefined,
+    (err: unknown) => err,
+  );
+  expect(error).toBeInstanceOf(PrimePayError);
+  return error as PrimePayError;
+}
+
+describe("Client constructor", () => {
+  it("trims trailing slashes from the base URL and the version", async () => {
+    const { client, calls } = fakeClient({}, { baseUrl: "https://api.primepay.test///", apiVersion: "/v2/" });
+    await client.getPayment("TXN-1");
+    expect(calls[0]!.url).toBe("https://api.primepay.test/v2/payments/TXN-1");
+  });
+
+  it("defaults to v1", () => {
+    const { client } = fakeClient();
+    expect(client.apiVersion).toBe("v1");
+    expect(client.timeoutMs).toBe(30_000);
+  });
+
+  it("rejects a missing base URL or secret key", () => {
+    expect(() => new Client({ baseUrl: "", secretKey: "sk" })).toThrow(TypeError);
+    expect(() => new Client({ baseUrl: "https://x.test", secretKey: "  " })).toThrow(TypeError);
+  });
+
+  it("rejects a timeout that is not positive", () => {
+    expect(() => new Client({ baseUrl: "https://x.test", secretKey: "sk", timeoutMs: 0 })).toThrow(TypeError);
+  });
+
+  it("does not expose the secret key", () => {
+    const { client } = fakeClient();
+    expect(JSON.stringify(client)).not.toContain("sk_test_123");
+  });
+});
+
+describe("listOperators", () => {
+  it("calls the unversioned operators path with an upper-case country", async () => {
+    const { client, calls } = fakeClient({ body: { data: [{ shortCode: "airtel" }] } });
+
+    const operators = await client.listOperators(" mw ");
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.method).toBe("GET");
+    expect(calls[0]!.url).toBe("https://api.primepay.test/mobile-money/operators?country=MW");
+    expect(operators).toEqual([{ shortCode: "airtel" }]);
+  });
+
+  it("sends the secret key as a bearer token, and no idempotency key on GET", async () => {
+    const { client, calls } = fakeClient({ body: { data: [] } });
+    await client.listOperators("MW");
+
+    expect(calls[0]!.headers["Authorization"]).toBe("Bearer sk_test_123");
+    expect(calls[0]!.headers["Secret-key"]).toBeUndefined();
+    expect(calls[0]!.headers["Idempotency-Key"]).toBeUndefined();
+  });
+
+  // it.each runs the same test for every value, like [Theory] with [InlineData].
+  it.each(["", "   ", "M", "MWI", "M1", "12"])("rejects %j before sending", async (country) => {
+    const { client, calls } = fakeClient();
+    await expect(client.listOperators(country)).rejects.toThrow(TypeError);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("rejects a missing country from JavaScript callers", async () => {
+    const { client, calls } = fakeClient();
+    // `as never` silences the compiler so we can simulate a plain-JavaScript caller.
+    await expect(client.listOperators(undefined as never)).rejects.toThrow("country is required.");
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("getPayment", () => {
+  it("calls the versioned payments path and unwraps data", async () => {
+    const { client, calls } = fakeClient({ body: { data: { reference: "TXN-1", status: "success" } } });
+
+    const payment = await client.getPayment("TXN-1");
+
+    expect(calls[0]!.url).toBe("https://api.primepay.test/v1/payments/TXN-1");
+    expect(payment).toEqual({ reference: "TXN-1", status: "success" });
+  });
+
+  it("encodes the reference so it cannot change the path", async () => {
+    const { client, calls } = fakeClient();
+    await client.getPayment("a/b ?c");
+    expect(calls[0]!.url).toBe("https://api.primepay.test/v1/payments/a%2Fb%20%3Fc");
+  });
+
+  it("returns the whole body when there is no data wrapper", async () => {
+    const { client } = fakeClient({ body: { reference: "TXN-1" } });
+    expect(await client.getPayment("TXN-1")).toEqual({ reference: "TXN-1" });
+  });
+
+  it.each(["", "  "])("rejects the blank reference %j before sending", async (reference) => {
+    const { client, calls } = fakeClient();
+    await expect(client.getPayment(reference)).rejects.toThrow("reference is required.");
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("POST requests", () => {
+  // `post` is private, so TypeScript would refuse `client.post(...)`. Tests may reach in with
+  // a cast. Once you port a real POST method (e.g. createPayment), test through it instead.
+  type WithPost = { post: (path: string, body?: unknown, idempotencyKey?: string) => Promise<unknown> };
+
+  it("sends both key headers, the given idempotency key and a JSON body", async () => {
+    const { client, calls } = fakeClient({ body: { data: { ok: true } } });
+
+    const result = await (client as unknown as WithPost).post("payments/mobile-money", { amount: 100 }, "order-42");
+
+    const call = calls[0]!;
+    expect(call.method).toBe("POST");
+    expect(call.url).toBe("https://api.primepay.test/v1/payments/mobile-money");
+    expect(call.headers["Authorization"]).toBe("Bearer sk_test_123");
+    expect(call.headers["Secret-key"]).toBe("sk_test_123");
+    expect(call.headers["Idempotency-Key"]).toBe("order-42");
+    expect(call.headers["Content-Type"]).toBe("application/json");
+    expect(JSON.parse(call.body!)).toEqual({ amount: 100 });
+    expect(result).toEqual({ ok: true });
+  });
+
+  it("generates a random idempotency key when none is given", async () => {
+    const { client, calls } = fakeClient();
+    const post = (client as unknown as WithPost).post.bind(client);
+
+    await post("payment-links/abc/deactivate");
+    await post("payment-links/abc/deactivate");
+
+    const first = calls[0]!.headers["Idempotency-Key"];
+    const second = calls[1]!.headers["Idempotency-Key"];
+    expect(first).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(second).not.toBe(first);
+    expect(calls[0]!.body).toBeUndefined();
+    expect(calls[0]!.headers["Content-Type"]).toBeUndefined();
+  });
+});
+
+describe("errors", () => {
+  it("reads the nested error shape", async () => {
+    const { client } = fakeClient({
+      status: 404,
+      body: { error: { code: "payment_not_found", message: "No such payment." } },
+      headers: { "x-request-id": "req_abc" },
+    });
+
+    const error = await catchPrimePayError(() => client.getPayment("TXN-404"));
+
+    expect(error.message).toBe("No such payment.");
+    expect(error.code).toBe("payment_not_found");
+    expect(error.statusCode).toBe(404);
+    expect(error.requestId).toBe("req_abc");
+    expect(error.body).toEqual({ error: { code: "payment_not_found", message: "No such payment." } });
+    expect(error.name).toBe("PrimePayError");
+  });
+
+  it("reads the top-level error shape", async () => {
+    const { client } = fakeClient({ status: 422, body: { code: "invalid_amount", message: "Amount too small." } });
+
+    const error = await catchPrimePayError(() => client.getPayment("TXN-1"));
+
+    expect(error.message).toBe("Amount too small.");
+    expect(error.code).toBe("invalid_amount");
+    expect(error.statusCode).toBe(422);
+    expect(error.requestId).toBeUndefined();
+  });
+
+  it("reads an error given as a plain string", async () => {
+    const { client } = fakeClient({ status: 401, body: { error: "Unauthorized" } });
+    const error = await catchPrimePayError(() => client.getPayment("TXN-1"));
+    expect(error.message).toBe("Unauthorized");
+    expect(error.code).toBeUndefined();
+  });
+
+  it("uses a generic message for a JSON error without one", async () => {
+    const { client } = fakeClient({ status: 500, body: { unexpected: true } });
+    const error = await catchPrimePayError(() => client.getPayment("TXN-1"));
+    expect(error.message).toBe("PrimePay request failed with HTTP 500.");
+    expect(error.body).toEqual({ unexpected: true });
+  });
+
+  it("keeps the raw text of a non-JSON error", async () => {
+    const { client } = fakeClient({ status: 502, text: "<html>Bad Gateway</html>", headers: { "x-request-id": "req_gw" } });
+
+    const error = await catchPrimePayError(() => client.getPayment("TXN-1"));
+
+    expect(error.message).toBe("PrimePay request failed with HTTP 502.");
+    expect(error.statusCode).toBe(502);
+    expect(error.requestId).toBe("req_gw");
+    expect(error.body).toBe("<html>Bad Gateway</html>");
+  });
+
+  it("rejects a successful response that is not JSON", async () => {
+    const { client } = fakeClient({ status: 200, text: "OK" });
+
+    const error = await catchPrimePayError(() => client.getPayment("TXN-1"));
+
+    expect(error.message).toBe("PrimePay returned a response that is not JSON.");
+    expect(error.statusCode).toBe(200);
+    expect(error.body).toBe("OK");
+  });
+});
