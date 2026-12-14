@@ -80,16 +80,25 @@ like a NuGet lock file; commit it. CI uses `npm ci`, which installs exactly what
 
 ### Running the example
 
-The example reads your credentials from environment variables. In PowerShell:
+The example calls the real PrimePay API, so it needs your API host and a test secret key.
+The easiest way is a `.env` file (git-ignored, so the key is never committed):
 
 ```powershell
-$env:PRIMEPAY_BASE_URL = "https://your-primepay-api-host"
-$env:PRIMEPAY_SECRET_KEY = "sk_test_..."
+Copy-Item .env.example .env
+notepad .env    # replace both placeholder values
 npm run example
 npm run example -- TXN-some-reference   # also looks up a payment
 ```
 
-Never commit real keys. `.env` files are git-ignored; `.env.example` shows the variable names.
+Or set them in the shell instead (these win over `.env`):
+
+```powershell
+$env:PRIMEPAY_BASE_URL = "https://your-primepay-api-host"
+$env:PRIMEPAY_SECRET_KEY = "sk_test_..."
+```
+
+The `.env` file is loaded by Node 20.12 or later. On Node 18, use the shell variables.
+To check the SDK without the real API, run `npm test`: the tests use a fake `fetch`.
 
 ### Project layout
 

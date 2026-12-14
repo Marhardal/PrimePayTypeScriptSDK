@@ -1,7 +1,9 @@
 // Quickstart: list Malawi's mobile money operators, then look up one payment.
 //
-// Run it (PowerShell):
+// Run it: put PRIMEPAY_BASE_URL and PRIMEPAY_SECRET_KEY in a .env file (copy .env.example),
+// or set them in PowerShell:
 //   $env:PRIMEPAY_BASE_URL = "https://..."; $env:PRIMEPAY_SECRET_KEY = "sk_test_..."
+// then:
 //   npm run example                       # lists operators
 //   npm run example -- TXN-your-reference # also looks up that payment
 //
@@ -11,12 +13,27 @@
 
 import { Client, PrimePayError } from "../src/index.js";
 
+// Load .env from the current folder into process.env, if the file exists. Variables already
+// set in the shell are kept. process.loadEnvFile is built into Node 20.12+; the cast is needed
+// because this project's type definitions target Node 18, which does not have it.
+const loadEnvFile = (process as { loadEnvFile?: (path?: string) => void }).loadEnvFile;
+try {
+  loadEnvFile?.(".env");
+} catch {
+  // No .env file: use the shell's environment variables only.
+}
+
 // process.env is Environment.GetEnvironmentVariable. Values are `string | undefined`.
 const baseUrl = process.env.PRIMEPAY_BASE_URL;
 const secretKey = process.env.PRIMEPAY_SECRET_KEY;
 
 if (!baseUrl || !secretKey) {
-  console.error("Set PRIMEPAY_BASE_URL and PRIMEPAY_SECRET_KEY first (see README.md).");
+  console.error("Set PRIMEPAY_BASE_URL and PRIMEPAY_SECRET_KEY in a .env file or your shell (see README.md).");
+  process.exit(1);
+}
+if (baseUrl.includes("primepay.example") || secretKey.includes("replace_me")) {
+  console.error("PRIMEPAY_BASE_URL / PRIMEPAY_SECRET_KEY still hold the placeholders from .env.example.");
+  console.error("Replace them with your real PrimePay API host and test secret key.");
   process.exit(1);
 }
 
@@ -41,6 +58,14 @@ try {
       statusCode: err.statusCode,
       requestId: err.requestId,
     });
+    process.exit(1);
+  }
+  // fetch reports network problems as "fetch failed" and puts the real reason in `cause`
+  // (like an InnerException), e.g. ENOTFOUND for a wrong host name.
+  if (err instanceof Error && (err.name === "TimeoutError" || err.message === "fetch failed")) {
+    const cause = err.cause instanceof Error ? err.cause.message : err.message;
+    console.error(`Could not reach PrimePay at ${baseUrl}: ${cause}`);
+    console.error("Check PRIMEPAY_BASE_URL (the API host, without /v1) and your network connection.");
     process.exit(1);
   }
   throw err;
