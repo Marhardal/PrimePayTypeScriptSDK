@@ -13,12 +13,10 @@
 
 import { Client, PrimePayError } from "../src/index.js";
 
-// Load .env from the current folder into process.env, if the file exists. Variables already
-// set in the shell are kept. process.loadEnvFile is built into Node 20.12+; the cast is needed
-// because this project's type definitions target Node 18, which does not have it.
-const loadEnvFile = (process as { loadEnvFile?: (path?: string) => void }).loadEnvFile;
+// Load .env from the current folder into process.env, if the file exists (built into Node,
+// no package needed). Variables already set in the shell are kept.
 try {
-  loadEnvFile?.(".env");
+  process.loadEnvFile(".env");
 } catch {
   // No .env file: use the shell's environment variables only.
 }

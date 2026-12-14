@@ -88,5 +88,4 @@ Conventions:
 
 - [ ] Replace `PrimePayObject` return types with real interfaces (`Payment`, `Refund`, `Payout`, ...).
 - [ ] An npm publish workflow (`.github/workflows/publish.yml`) once the package name and owner are settled.
-- [ ] Revisit the Node matrix: Node 18 and 20 are end-of-life. Dropping them lets you upgrade
-  to vitest 5 / tsup 9, which need Node 22+.
+- [ ] When Node 22 reaches end-of-life (April 2027), raise `engines` and the CI matrix to 24+.

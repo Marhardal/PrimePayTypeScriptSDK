@@ -1,7 +1,7 @@
 {
   // tsconfig.json is roughly TypeScript's .csproj: compiler settings for the project.
   "compilerOptions": {
-    // Language level of the JavaScript we check against. ES2022 runs on Node 18+.
+    // Language level of the JavaScript we check against. ES2022 runs on every supported Node.
     "target": "ES2022",
     "lib": ["ES2022"],
     // ES modules ("import"/"export"), resolved the way modern bundlers like tsup do.

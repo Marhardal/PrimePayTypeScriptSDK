@@ -11,7 +11,7 @@ payment links, checkout, payouts, transfers and refunds.
 
 ## Using the SDK
 
-Requires Node.js 18 or later (it uses Node's built-in `fetch`; there are no runtime dependencies).
+Requires Node.js 22 or later (it uses Node's built-in `fetch`; there are no runtime dependencies).
 
 ```bash
 npm install primepay   # not published yet
@@ -58,7 +58,7 @@ retry the same request, such as your own order ID. PrimePay carries out a reques
 
 ### First-time setup
 
-Install a current LTS of [Node.js](https://nodejs.org/) (22 or 24; anything from 18 works), then in this folder:
+Install a current LTS of [Node.js](https://nodejs.org/) (22 or later; 24 recommended), then in this folder:
 
 ```powershell
 npm install
@@ -97,7 +97,6 @@ $env:PRIMEPAY_BASE_URL = "https://your-primepay-api-host"
 $env:PRIMEPAY_SECRET_KEY = "sk_test_..."
 ```
 
-The `.env` file is loaded by Node 20.12 or later. On Node 18, use the shell variables.
 To check the SDK without the real API, run `npm test`: the tests use a fake `fetch`.
 
 ### Project layout
