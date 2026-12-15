@@ -368,11 +368,11 @@ describe("getTransfer", () => {
   });
 });
 
-describe("getPayoutLink", () => {
+describe("getPaymentLink", () => {
   it("calls the payment links path and unwraps data", async () => {
     const { client, calls } = fakeClient({ body: { data: { id: "link-1", active: true } } });
 
-    const link = await client.getPayoutLink("link-1");
+    const link = await client.getPaymentLink("link-1");
 
     expect(calls[0]!.method).toBe("GET");
     expect(calls[0]!.url).toBe("https://api.primepay.test/v1/payment-links/link-1");
@@ -381,13 +381,13 @@ describe("getPayoutLink", () => {
 
   it("encodes the link ID", async () => {
     const { client, calls } = fakeClient();
-    await client.getPayoutLink("a/b");
+    await client.getPaymentLink("a/b");
     expect(calls[0]!.url).toBe("https://api.primepay.test/v1/payment-links/a%2Fb");
   });
 
   it.each(["", "  "])("rejects the blank ID %j before sending", async (id) => {
     const { client, calls } = fakeClient();
-    await expect(client.getPayoutLink(id)).rejects.toThrow("Id is required.");
+    await expect(client.getPaymentLink(id)).rejects.toThrow("Id is required.");
     expect(calls).toHaveLength(0);
   });
 });

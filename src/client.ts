@@ -249,12 +249,10 @@ export class Client {
   /**
    * Looks up a payment link (the shareable link customers pay through).
    *
-   * Despite the name, this is not about payouts: it calls the payment links endpoint.
-   *
    * @param Id The payment link's ID.
    * @returns The payment link.
    */
-  async getPayoutLink(Id: string): Promise<PrimePayObject>{
+  async getPaymentLink(Id: string): Promise<PrimePayObject>{
     requireText("Id", Id);
 
     return this.get<PrimePayObject>(`payment-links/${encodeURIComponent(Id)}`);

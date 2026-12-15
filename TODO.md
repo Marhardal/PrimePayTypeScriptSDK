@@ -45,7 +45,7 @@ Conventions:
   Body: `name`, `amount`, `collectEmail`; optional `description`, `usage` (`"once" | "many"`),
   `expiresIn`, `items` (each `{ name, unitAmount, quantity, description? }`).
   Requires `subMerchantCode` and `idempotencyKey`.
-- [ ] `getPaymentLink` — `GET {v}/payment-links/{reference}`
+- [x] `getPaymentLink` — `GET {v}/payment-links/{reference}`
 - [ ] `deactivatePaymentLink` — `POST {v}/payment-links/{linkId}/deactivate` (no body)
 - [ ] `reactivatePaymentLink` — `POST {v}/payment-links/{linkId}/reactivate` (no body)
 

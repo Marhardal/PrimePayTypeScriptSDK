@@ -100,10 +100,10 @@ try {
     console.log(`Transfer Reference ${transferReference} Details: `, transfer)
   }
 
-  const PayoutLinkID = "e21c8922-9c51-4fef-b69e-b26d7ec9cd57";
-  if (PayoutLinkID) {
-    const payoutLink = await client.getPayoutLink(PayoutLinkID);
-    console.log(`Payout Link ID ${PayoutLinkID}`, payoutLink);
+  const paymentLinkId = "e21c8922-9c51-4fef-b69e-b26d7ec9cd57";
+  if (paymentLinkId) {
+    const paymentLink = await client.getPaymentLink(paymentLinkId);
+    console.log(`Payment Link ID ${paymentLinkId}`, paymentLink);
   }
 
   // const checkOutID = "";
