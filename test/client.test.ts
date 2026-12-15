@@ -368,6 +368,54 @@ describe("getTransfer", () => {
   });
 });
 
+describe("getPayoutLink", () => {
+  it("calls the payment links path and unwraps data", async () => {
+    const { client, calls } = fakeClient({ body: { data: { id: "link-1", active: true } } });
+
+    const link = await client.getPayoutLink("link-1");
+
+    expect(calls[0]!.method).toBe("GET");
+    expect(calls[0]!.url).toBe("https://api.primepay.test/v1/payment-links/link-1");
+    expect(link).toEqual({ id: "link-1", active: true });
+  });
+
+  it("encodes the link ID", async () => {
+    const { client, calls } = fakeClient();
+    await client.getPayoutLink("a/b");
+    expect(calls[0]!.url).toBe("https://api.primepay.test/v1/payment-links/a%2Fb");
+  });
+
+  it.each(["", "  "])("rejects the blank ID %j before sending", async (id) => {
+    const { client, calls } = fakeClient();
+    await expect(client.getPayoutLink(id)).rejects.toThrow("Id is required.");
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("getCheckOutSession", () => {
+  it("calls the checkout sessions path and unwraps data", async () => {
+    const { client, calls } = fakeClient({ body: { data: { id: "cs-1", status: "open" } } });
+
+    const session = await client.getCheckOutSession("cs-1");
+
+    expect(calls[0]!.method).toBe("GET");
+    expect(calls[0]!.url).toBe("https://api.primepay.test/v1/checkout/sessions/cs-1");
+    expect(session).toEqual({ id: "cs-1", status: "open" });
+  });
+
+  it("encodes the session ID", async () => {
+    const { client, calls } = fakeClient();
+    await client.getCheckOutSession("a/b");
+    expect(calls[0]!.url).toBe("https://api.primepay.test/v1/checkout/sessions/a%2Fb");
+  });
+
+  it.each(["", "  "])("rejects the blank ID %j before sending", async (id) => {
+    const { client, calls } = fakeClient();
+    await expect(client.getCheckOutSession(id)).rejects.toThrow("Id is required.");
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe("POST requests", () => {
   // `post` is private, so TypeScript would refuse `client.post(...)`. Tests may reach in with
   // a cast. Once you port a real POST method (e.g. createPayment), test through it instead.

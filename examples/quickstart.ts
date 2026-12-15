@@ -100,6 +100,18 @@ try {
     console.log(`Transfer Reference ${transferReference} Details: `, transfer)
   }
 
+  const PayoutLinkID = "e21c8922-9c51-4fef-b69e-b26d7ec9cd57";
+  if (PayoutLinkID) {
+    const payoutLink = await client.getPayoutLink(PayoutLinkID);
+    console.log(`Payout Link ID ${PayoutLinkID}`, payoutLink);
+  }
+
+  // const checkOutID = "";
+  // if (checkOutID) {
+  //   const checkout = await client.getCheckOutSession(checkOutID);
+  //   console.log(`Checkout Session ID ${checkOutID}`, checkout);
+  // }
+
 } catch (err) {
   if (err instanceof PrimePayError) {
     console.error(`PrimePay error: ${err.message}`, {

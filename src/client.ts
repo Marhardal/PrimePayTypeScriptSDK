@@ -246,6 +246,32 @@ export class Client {
     return this.get<PrimePayObject>(`transfers/${encodeURIComponent(reference)}`);
   }
 
+  /**
+   * Looks up a payment link (the shareable link customers pay through).
+   *
+   * Despite the name, this is not about payouts: it calls the payment links endpoint.
+   *
+   * @param Id The payment link's ID.
+   * @returns The payment link.
+   */
+  async getPayoutLink(Id: string): Promise<PrimePayObject>{
+    requireText("Id", Id);
+
+    return this.get<PrimePayObject>(`payment-links/${encodeURIComponent(Id)}`);
+  }
+
+  /**
+   * Looks up a hosted checkout session, for example to see whether the customer has paid.
+   *
+   * @param Id The checkout session ID.
+   * @returns The checkout session.
+   */
+  async getCheckOutSession(Id: string): Promise<PrimePayObject>{
+    requireText("Id", Id);
+
+    return this.get<PrimePayObject>(`checkout/sessions/${encodeURIComponent(Id)}`);
+  }
+
   // ---------------------------------------------------------------------------------------
   // Private helpers. Every public method goes through `get` or `post`.
   // `private` works like in C#, but is checked only by the compiler; see #secretKey above for
