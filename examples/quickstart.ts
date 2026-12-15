@@ -75,6 +75,13 @@ try {
     const refund = await client.getRefund(refundReference);
     console.log(`Refund for ${refundReference}`, refund);
   }
+
+  const payoutRef = "PO-3a461ed3473447e080fd71079277e0f8";
+  if (payoutRef) {
+    const payout = await client.getPayout(payoutRef);
+    console.log(`Payout Refrence: ${payoutRef}`, payout);
+  }
+
 } catch (err) {
   if (err instanceof PrimePayError) {
     console.error(`PrimePay error: ${err.message}`, {

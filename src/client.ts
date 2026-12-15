@@ -177,6 +177,18 @@ export class Client {
   }
 
   /**
+   * Looks up a payout, for example to check whether it has completed.
+   *
+   * @param reference The payout reference, such as "PO-...".
+   * @returns The payout.
+   */
+  async getPayout(reference: string): Promise<PrimePayObject>{
+    requireText("reference", reference);
+
+    return this.get<PrimePayObject>(`payouts/${encodeURIComponent(reference)}`)
+  }
+
+  /**
    * Lists the refunds on a payment and how much can still be refunded.
    *
    * @param reference The payment reference (not a refund reference), such as "TXN-...".

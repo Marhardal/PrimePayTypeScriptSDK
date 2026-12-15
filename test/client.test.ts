@@ -282,6 +282,30 @@ describe("getRefund", () => {
   });
 });
 
+describe("getPayout", () => {
+  it("calls the payouts path and unwraps data", async () => {
+    const { client, calls } = fakeClient({ body: { data: { reference: "PO-1", status: "completed" } } });
+
+    const payout = await client.getPayout("PO-1");
+
+    expect(calls[0]!.method).toBe("GET");
+    expect(calls[0]!.url).toBe("https://api.primepay.test/v1/payouts/PO-1");
+    expect(payout).toEqual({ reference: "PO-1", status: "completed" });
+  });
+
+  it("encodes the payout reference", async () => {
+    const { client, calls } = fakeClient();
+    await client.getPayout("a/b");
+    expect(calls[0]!.url).toBe("https://api.primepay.test/v1/payouts/a%2Fb");
+  });
+
+  it.each(["", "  "])("rejects the blank reference %j before sending", async (reference) => {
+    const { client, calls } = fakeClient();
+    await expect(client.getPayout(reference)).rejects.toThrow("reference is required.");
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe("POST requests", () => {
   // `post` is private, so TypeScript would refuse `client.post(...)`. Tests may reach in with
   // a cast. Once you port a real POST method (e.g. createPayment), test through it instead.
