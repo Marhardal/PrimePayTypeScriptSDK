@@ -63,6 +63,9 @@ try {
     const lookupphone = await client.getMobileMoneyPhone(provider, phone);
     console.log(`Look up Phone: ${phone} with Provider: ${provider}`, lookupphone)
   }
+
+  const banks = await client.getBanks();
+  console.log("List of banks", banks);
 } catch (err) {
   if (err instanceof PrimePayError) {
     console.error(`PrimePay error: ${err.message}`, {

@@ -136,7 +136,13 @@ export class Client {
     return this.get<PrimePayObject>("payments/", { query: { merchantOrderId: orderId } });
   }
 
-
+  /**
+   * Checks a mobile money number before you send a payout to it.
+   *
+   * @param provider Operator short code, such as "airtel" or "tnm" (see `listOperators`).
+   * @param phone The recipient's phone number.
+   * @returns The recipient's details, as PrimePay holds them.
+   */
   async getMobileMoneyPhone(provider: string, phone: string): Promise<PrimePayObject>{
     requireText("provider", provider);
 
@@ -145,6 +151,30 @@ export class Client {
     return this.get<PrimePayObject>("payouts/mobile-money/recipient", { query: { provider: provider, phone: phone}});
   }
 
+  /**
+   * Lists the banks you can send payouts to.
+   *
+   * @returns PrimePay's data as sent: either a list of banks, or an object holding them in
+   *   `banks`. Use a bank's code with `getBank` and bank payouts.
+   */
+  async getBanks(): Promise<PrimePayObject>{
+    return this.get<PrimePayObject>("payouts/banks");
+  }
+
+  /**
+   * Checks a bank account before you send a payout to it.
+   *
+   * @param bankCode The recipient's bank code (see `getBanks`).
+   * @param accountNumber The recipient's account number at that bank.
+   * @returns The recipient's details, as PrimePay holds them.
+   */
+  async getBank(bankCode: string, accountNumber: string): Promise<PrimePayObject>{
+    requireText("bankCode", bankCode);
+
+    requireText("accountNumber", accountNumber);
+
+    return this.get<PrimePayObject>("payouts/bank/recipient", {query: {bankCode : bankCode, accountNumber : accountNumber}});
+  }
   
   // ---------------------------------------------------------------------------------------
   // Private helpers. Every public method goes through `get` or `post`.
