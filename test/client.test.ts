@@ -168,6 +168,72 @@ describe("getPaymentByOrderId", () => {
   });
 });
 
+describe("getMobileMoneyPhone", () => {
+  it("sends the provider and phone to the mobile money recipient path", async () => {
+    const { client, calls } = fakeClient({ body: { data: { name: "Test Recipient" } } });
+
+    const recipient = await client.getMobileMoneyPhone("tnm", "+265990000000");
+
+    expect(calls[0]!.method).toBe("GET");
+    // URLSearchParams encodes "+" as %2B; a raw "+" in a query string would mean a space.
+    expect(calls[0]!.url).toBe(
+      "https://api.primepay.test/v1/payouts/mobile-money/recipient?provider=tnm&phone=%2B265990000000",
+    );
+    expect(recipient).toEqual({ name: "Test Recipient" });
+  });
+
+  it.each([
+    ["", "+265990000000", "provider is required."],
+    ["tnm", "  ", "phone is required."],
+  ])("rejects provider %j and phone %j before sending", async (provider, phone, message) => {
+    const { client, calls } = fakeClient();
+    await expect(client.getMobileMoneyPhone(provider, phone)).rejects.toThrow(message);
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("getBanks", () => {
+  it("calls the banks path and returns a list as PrimePay sends it", async () => {
+    const { client, calls } = fakeClient({ body: { data: [{ code: "NBM" }, { code: "STD" }] } });
+
+    const banks = await client.getBanks();
+
+    expect(calls[0]!.method).toBe("GET");
+    expect(calls[0]!.url).toBe("https://api.primepay.test/v1/payouts/banks");
+    expect(banks).toEqual([{ code: "NBM" }, { code: "STD" }]);
+  });
+
+  it("returns an object holding the banks unchanged", async () => {
+    // getBanks does not unpack { banks: [...] } yet, unlike the Python SDK. If you add that,
+    // change this test to expect the list.
+    const { client } = fakeClient({ body: { data: { banks: [{ code: "NBM" }] } } });
+    expect(await client.getBanks()).toEqual({ banks: [{ code: "NBM" }] });
+  });
+});
+
+describe("getBank", () => {
+  it("sends the bank code and account number to the bank recipient path", async () => {
+    const { client, calls } = fakeClient({ body: { data: { accountName: "Test Account" } } });
+
+    const recipient = await client.getBank("NBM", "1000123456");
+
+    expect(calls[0]!.method).toBe("GET");
+    expect(calls[0]!.url).toBe(
+      "https://api.primepay.test/v1/payouts/bank/recipient?bankCode=NBM&accountNumber=1000123456",
+    );
+    expect(recipient).toEqual({ accountName: "Test Account" });
+  });
+
+  it.each([
+    ["", "1000123456", "bankCode is required."],
+    ["NBM", "", "accountNumber is required."],
+  ])("rejects bank code %j and account number %j before sending", async (bankCode, accountNumber, message) => {
+    const { client, calls } = fakeClient();
+    await expect(client.getBank(bankCode, accountNumber)).rejects.toThrow(message);
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe("POST requests", () => {
   // `post` is private, so TypeScript would refuse `client.post(...)`. Tests may reach in with
   // a cast. Once you port a real POST method (e.g. createPayment), test through it instead.
