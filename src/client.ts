@@ -136,6 +136,16 @@ export class Client {
     return this.get<PrimePayObject>("payments/", { query: { merchantOrderId: orderId } });
   }
 
+
+  async getMobileMoneyPhone(provider: string, phone: string): Promise<PrimePayObject>{
+    requireText("provider", provider);
+
+    requireText("phone", phone);
+
+    return this.get<PrimePayObject>("payouts/mobile-money/recipient", { query: { provider: provider, phone: phone}});
+  }
+
+  
   // ---------------------------------------------------------------------------------------
   // Private helpers. Every public method goes through `get` or `post`.
   // `private` works like in C#, but is checked only by the compiler; see #secretKey above for

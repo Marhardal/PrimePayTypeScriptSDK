@@ -55,6 +55,14 @@ try {
     const payment = await client.getPaymentByOrderId(orderId);
     console.log(`Payment ${orderId}:`, payment)
   }
+
+  const provider = "TNM";
+  const phone = "+265881527116"
+
+  if (provider && phone) {
+    const lookupphone = await client.getMobileMoneyPhone(provider, phone);
+    console.log(`Look up Phone: ${phone} with Provider: ${provider}`, lookupphone)
+  }
 } catch (err) {
   if (err instanceof PrimePayError) {
     console.error(`PrimePay error: ${err.message}`, {
