@@ -124,6 +124,18 @@ export class Client {
     return this.get<PrimePayObject>(`payments/${encodeURIComponent(reference)}`);
   }
 
+  /**
+   * Looks up a payment by your own order ID.
+   *
+   * @param orderId The `merchantOrderId` you gave when creating the payment.
+   * @returns The payment.
+   */
+  async getPaymentByOrderId(orderId: string): Promise<PrimePayObject> {
+    requireText("orderId", orderId);
+    // The query key is PrimePay's name (merchantOrderId); the value is our parameter.
+    return this.get<PrimePayObject>("payments/", { query: { merchantOrderId: orderId } });
+  }
+
   // ---------------------------------------------------------------------------------------
   // Private helpers. Every public method goes through `get` or `post`.
   // `private` works like in C#, but is checked only by the compiler; see #secretKey above for

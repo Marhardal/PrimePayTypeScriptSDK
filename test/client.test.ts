@@ -144,6 +144,30 @@ describe("getPayment", () => {
   });
 });
 
+describe("getPaymentByOrderId", () => {
+  it("sends the order ID as merchantOrderId on the versioned payments path", async () => {
+    const { client, calls } = fakeClient({ body: { data: { reference: "TXN-1", merchantOrderId: "order-42" } } });
+
+    const payment = await client.getPaymentByOrderId("order-42");
+
+    expect(calls[0]!.method).toBe("GET");
+    expect(calls[0]!.url).toBe("https://api.primepay.test/v1/payments/?merchantOrderId=order-42");
+    expect(payment).toEqual({ reference: "TXN-1", merchantOrderId: "order-42" });
+  });
+
+  it("encodes the order ID in the query string", async () => {
+    const { client, calls } = fakeClient();
+    await client.getPaymentByOrderId("order 42&x=1");
+    expect(calls[0]!.url).toBe("https://api.primepay.test/v1/payments/?merchantOrderId=order+42%26x%3D1");
+  });
+
+  it.each(["", "  "])("rejects the blank order ID %j before sending", async (orderId) => {
+    const { client, calls } = fakeClient();
+    await expect(client.getPaymentByOrderId(orderId)).rejects.toThrow("orderId is required.");
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe("POST requests", () => {
   // `post` is private, so TypeScript would refuse `client.post(...)`. Tests may reach in with
   // a cast. Once you port a real POST method (e.g. createPayment), test through it instead.

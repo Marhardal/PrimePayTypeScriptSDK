@@ -25,7 +25,7 @@ Conventions:
   optional `description`, `email`, `firstName`, `lastName`, `callbackUrl`, `metadata` (string map).
 - [ ] `createSubMerchantPayment` 💸 — `POST {v}/sub-merchants/{subMerchantCode}/payments/mobile-money`
   Same body as `createPayment`. Require `subMerchantCode`.
-- [ ] `getPaymentByOrderId` — `GET {v}/payments/?merchantOrderId={orderId}` (note the trailing `/`, as in the Python SDK)
+- [x] `getPaymentByOrderId` — `GET {v}/payments/?merchantOrderId={orderId}` (note the trailing `/`, as in the Python SDK)
 
 ## Refunds
 
