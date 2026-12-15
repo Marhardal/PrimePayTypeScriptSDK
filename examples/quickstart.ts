@@ -79,7 +79,25 @@ try {
   const payoutRef = "PO-3a461ed3473447e080fd71079277e0f8";
   if (payoutRef) {
     const payout = await client.getPayout(payoutRef);
-    console.log(`Payout Refrence: ${payoutRef}`, payout);
+    console.log(`Payout Reference: ${payoutRef}`, payout);
+  }
+
+  // const accountCode = "31127303";
+  // if (accountCode) {
+  //   const merchantAccount = await client.getMerchantAccount(accountCode);
+  //   console.log(`Merchant Account Code: ${accountCode}`, merchantAccount);
+  // }
+
+  const Phone = "+265998784631";
+  if (Phone) {
+    const wallet = await client.getWallet(Phone);
+    console.log(`Wallet Account ${Phone}`, wallet);
+  }
+
+  const transferReference = "TRW-81399592cbdf4fed8fc88d9912645a27";
+  if (transferReference) {
+    const transfer = await client.getTransfer(transferReference);
+    console.log(`Transfer Reference ${transferReference} Details: `, transfer)
   }
 
 } catch (err) {

@@ -210,6 +210,42 @@ export class Client {
     return this.get<PrimePayObject>(`refunds/${encodeURIComponent(reference)}`);
   }
   
+  /**
+   * Looks up a PrimePay merchant account before you transfer money to it.
+   *
+   * @param accountCode The merchant account code.
+   * @returns The account holder's details.
+   */
+  async getMerchantAccount(accountCode: string): Promise<PrimePayObject>{
+    requireText("accountCode", accountCode);
+
+    return this.get<PrimePayObject>("transfers/merchant-account/recipient", {query: { accountCode : accountCode }});
+  }
+
+  /**
+   * Looks up a PrimePay wallet by phone number before you transfer money to it.
+   *
+   * @param phone The wallet's phone number, such as "+265...".
+   * @returns The wallet holder's details.
+   */
+  async getWallet(phone: string): Promise<PrimePayObject>{
+    requireText("phone", phone);
+
+    return this.get<PrimePayObject>("transfers/wallet/recipient", {query: { phone : phone }});
+  }
+
+  /**
+   * Looks up a transfer, for example to check whether it has completed.
+   *
+   * @param reference The transfer reference, such as "TRW-...".
+   * @returns The transfer.
+   */
+  async getTransfer(reference: string): Promise<PrimePayObject>{
+    requireText("reference", reference);
+
+    return this.get<PrimePayObject>(`transfers/${encodeURIComponent(reference)}`);
+  }
+
   // ---------------------------------------------------------------------------------------
   // Private helpers. Every public method goes through `get` or `post`.
   // `private` works like in C#, but is checked only by the compiler; see #secretKey above for

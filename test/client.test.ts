@@ -306,6 +306,68 @@ describe("getPayout", () => {
   });
 });
 
+describe("getMerchantAccount", () => {
+  it("sends the account code to the merchant account recipient path", async () => {
+    const { client, calls } = fakeClient({ body: { data: { accountName: "Test Merchant" } } });
+
+    const account = await client.getMerchantAccount("12345678");
+
+    expect(calls[0]!.method).toBe("GET");
+    expect(calls[0]!.url).toBe(
+      "https://api.primepay.test/v1/transfers/merchant-account/recipient?accountCode=12345678",
+    );
+    expect(account).toEqual({ accountName: "Test Merchant" });
+  });
+
+  it.each(["", "  "])("rejects the blank account code %j before sending", async (accountCode) => {
+    const { client, calls } = fakeClient();
+    await expect(client.getMerchantAccount(accountCode)).rejects.toThrow("accountCode is required.");
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("getWallet", () => {
+  it("sends the phone to the wallet recipient path", async () => {
+    const { client, calls } = fakeClient({ body: { data: { name: "Test Wallet" } } });
+
+    const wallet = await client.getWallet("+265990000000");
+
+    expect(calls[0]!.method).toBe("GET");
+    expect(calls[0]!.url).toBe("https://api.primepay.test/v1/transfers/wallet/recipient?phone=%2B265990000000");
+    expect(wallet).toEqual({ name: "Test Wallet" });
+  });
+
+  it.each(["", "  "])("rejects the blank phone %j before sending", async (phone) => {
+    const { client, calls } = fakeClient();
+    await expect(client.getWallet(phone)).rejects.toThrow("phone is required.");
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("getTransfer", () => {
+  it("calls the transfers path and unwraps data", async () => {
+    const { client, calls } = fakeClient({ body: { data: { reference: "TRW-1", status: "completed" } } });
+
+    const transfer = await client.getTransfer("TRW-1");
+
+    expect(calls[0]!.method).toBe("GET");
+    expect(calls[0]!.url).toBe("https://api.primepay.test/v1/transfers/TRW-1");
+    expect(transfer).toEqual({ reference: "TRW-1", status: "completed" });
+  });
+
+  it("encodes the transfer reference", async () => {
+    const { client, calls } = fakeClient();
+    await client.getTransfer("a/b");
+    expect(calls[0]!.url).toBe("https://api.primepay.test/v1/transfers/a%2Fb");
+  });
+
+  it.each(["", "  "])("rejects the blank reference %j before sending", async (reference) => {
+    const { client, calls } = fakeClient();
+    await expect(client.getTransfer(reference)).rejects.toThrow("reference is required.");
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe("POST requests", () => {
   // `post` is private, so TypeScript would refuse `client.post(...)`. Tests may reach in with
   // a cast. Once you port a real POST method (e.g. createPayment), test through it instead.
