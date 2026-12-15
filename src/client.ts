@@ -175,6 +175,28 @@ export class Client {
 
     return this.get<PrimePayObject>("payouts/bank/recipient", {query: {bankCode : bankCode, accountNumber : accountNumber}});
   }
+
+  /**
+   * Lists the refunds on a payment and how much can still be refunded.
+   *
+   * @param reference The payment reference (not a refund reference), such as "TXN-...".
+   * @returns An object with `refundable` (the amount left to refund) and `refunds`.
+   */
+  async getRefunds(reference: string): Promise<PrimePayObject>{
+    requireText("reference", reference);
+    return this.get<PrimePayObject>(`payments/${encodeURIComponent(reference)}/refunds`)
+  }
+
+  /**
+   * Looks up one refund.
+   *
+   * @param reference The refund reference, such as "RFD-...".
+   * @returns The refund.
+   */
+  async getRefund(reference: string): Promise<PrimePayObject>{
+    requireText("reference", reference);
+    return this.get<PrimePayObject>(`refunds/${encodeURIComponent(reference)}`);
+  }
   
   // ---------------------------------------------------------------------------------------
   // Private helpers. Every public method goes through `get` or `post`.

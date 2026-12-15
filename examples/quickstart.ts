@@ -66,6 +66,15 @@ try {
 
   const banks = await client.getBanks();
   console.log("List of banks", banks);
+
+  const refundReference = "RFD-f46bb0cfce294e6fbafc93d2feea45e7";
+  if (refundReference) {
+    // const refunds = await client.getRefunds(refundReference);
+    // console.log(`Refund for ${refundReference}`, refunds);
+    
+    const refund = await client.getRefund(refundReference);
+    console.log(`Refund for ${refundReference}`, refund);
+  }
 } catch (err) {
   if (err instanceof PrimePayError) {
     console.error(`PrimePay error: ${err.message}`, {

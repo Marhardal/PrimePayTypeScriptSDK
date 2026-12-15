@@ -234,6 +234,54 @@ describe("getBank", () => {
   });
 });
 
+describe("getRefunds", () => {
+  it("calls the refunds path under the payment and unwraps data", async () => {
+    const { client, calls } = fakeClient({ body: { data: { refundable: 500, refunds: [{ reference: "RFD-1" }] } } });
+
+    const result = await client.getRefunds("TXN-1");
+
+    expect(calls[0]!.method).toBe("GET");
+    expect(calls[0]!.url).toBe("https://api.primepay.test/v1/payments/TXN-1/refunds");
+    expect(result).toEqual({ refundable: 500, refunds: [{ reference: "RFD-1" }] });
+  });
+
+  it("encodes the payment reference", async () => {
+    const { client, calls } = fakeClient();
+    await client.getRefunds("a/b");
+    expect(calls[0]!.url).toBe("https://api.primepay.test/v1/payments/a%2Fb/refunds");
+  });
+
+  it.each(["", "  "])("rejects the blank reference %j before sending", async (reference) => {
+    const { client, calls } = fakeClient();
+    await expect(client.getRefunds(reference)).rejects.toThrow("reference is required.");
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("getRefund", () => {
+  it("calls the refunds path and unwraps data", async () => {
+    const { client, calls } = fakeClient({ body: { data: { reference: "RFD-1", amount: 500 } } });
+
+    const refund = await client.getRefund("RFD-1");
+
+    expect(calls[0]!.method).toBe("GET");
+    expect(calls[0]!.url).toBe("https://api.primepay.test/v1/refunds/RFD-1");
+    expect(refund).toEqual({ reference: "RFD-1", amount: 500 });
+  });
+
+  it("encodes the refund reference", async () => {
+    const { client, calls } = fakeClient();
+    await client.getRefund("a/b");
+    expect(calls[0]!.url).toBe("https://api.primepay.test/v1/refunds/a%2Fb");
+  });
+
+  it.each(["", "  "])("rejects the blank reference %j before sending", async (reference) => {
+    const { client, calls } = fakeClient();
+    await expect(client.getRefund(reference)).rejects.toThrow("reference is required.");
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe("POST requests", () => {
   // `post` is private, so TypeScript would refuse `client.post(...)`. Tests may reach in with
   // a cast. Once you port a real POST method (e.g. createPayment), test through it instead.
