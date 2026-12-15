@@ -44,10 +44,16 @@ try {
   console.table(operators);
 
   // process.argv is like `string[] args`, but starts with the node and script paths.
-  const reference = process.argv[2];
+  const reference = "TXN-H35VB5HTEHYK";
   if (reference) {
     const payment = await client.getPayment(reference);
     console.log(`Payment ${reference}:`, payment);
+  }
+
+  const orderId = "0rder-1";
+  if (orderId){
+    const payment = await client.getPaymentByOrderId(orderId);
+    console.log(`Payment ${orderId}:`, payment)
   }
 } catch (err) {
   if (err instanceof PrimePayError) {
