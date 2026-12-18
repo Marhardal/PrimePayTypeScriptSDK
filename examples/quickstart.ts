@@ -14,8 +14,8 @@
 import { Client, PrimePayError } from "../src/index.js";
 // `import type` brings in a type only (interfaces vanish at runtime, so there is nothing else
 // to import). Import from index.js, like real users would, not straight from client.ts.
-import type { MerchantAccountTransferRequest, MobileMoneyPayoutRequest, WalletTransferRequest } from "../src/index.js";
-// import { MerchantAccountTransferRequest, MobileMoneyPayoutRequest } from '../src/client';
+import type { MerchantAccountTransferRequest, MobileMoneyPayoutRequest, PaymentLinkRequest, WalletTransferRequest } from "../src/index.js";
+// import { MerchantAccountTransferRequest, MobileMoneyPayoutRequest, PaymentLinkRequest } from '../src/client';
 
 // Load .env from the current folder into process.env, if the file exists (built into Node,
 // no package needed). Variables already set in the shell are kept.
@@ -146,16 +146,43 @@ try {
   //   console.log(`Checkout Session ID ${checkOutID}`, checkout);
   // }
 
-  const mobilePayoutReq : MobileMoneyPayoutRequest = {
-    amount: 100,
-    currency: "MWK",
-    provider: "Airtel",
-    phone: "+265998784631",
-    reference: "12345",
-    idempotencyKey: "265998784631"
+  // 💸 Sends real money. Commented out so running the example doesn't pay out each time.
+  // Before turning it back on: use a key that names this one payout (not the phone number),
+  // and check the provider code with listOperators (probably lowercase "airtel").
+  // const mobilePayoutReq : MobileMoneyPayoutRequest = {
+  //   amount: 100,
+  //   currency: "MWK",
+  //   provider: "Airtel",
+  //   phone: "+265998784631",
+  //   reference: "12345",
+  //   idempotencyKey: "265998784631"
+  // }
+  // const MobileMoneyPayoutRequest = await client.payMobileMoney(mobilePayoutReq);
+  // console.log("Pay Mobile Money ", MobileMoneyPayoutRequest);
+
+  const paymentLinkRequest: PaymentLinkRequest = {
+    name : "Payment Link",
+    amount : 100,
+    description: "Pay for goats."
   }
-  const MobileMoneyPayoutRequest = await client.payMobileMoney(mobilePayoutReq);
-  console.log("Pay Mobile Money ", MobileMoneyPayoutRequest);
+  // `await` waits for the Promise (like awaiting a Task in C#). Without it you get the
+  // Promise itself, which has no `.id`, and the three calls would race each other.
+  const createPaymentlink = await client.createPaymentLink(paymentLinkRequest);
+  console.log("Payment Link ", createPaymentlink);
+
+  // PrimePayObject fields are typed `unknown` (like `object` in C#), so check the ID is a
+  // string before passing it on. The check also narrows its type to string.
+  const newLinkId = createPaymentlink["id"];
+  if (typeof newLinkId !== "string") {
+    throw new Error("The new payment link has no string 'id'; check the response printed above.");
+  }
+
+  const deactivatePaymentlink = await client.deactivatePaymentLink(newLinkId);
+  console.log("Deactivate a Payment Link for ", deactivatePaymentlink);
+
+  const reactivePaymentLink = await client.reactivatePaymentLink(newLinkId);
+  console.log("Reactivate a Payment Link for ", reactivePaymentLink);
+
 
 } catch (err) {
   if (err instanceof PrimePayError) {
