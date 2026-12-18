@@ -14,8 +14,8 @@
 import { Client, PrimePayError } from "../src/index.js";
 // `import type` brings in a type only (interfaces vanish at runtime, so there is nothing else
 // to import). Import from index.js, like real users would, not straight from client.ts.
-import type { MerchantAccountTransferRequest, MobileMoneyPayoutRequest, PaymentLinkRequest, WalletTransferRequest } from "../src/index.js";
-// import { MerchantAccountTransferRequest, MobileMoneyPayoutRequest, PaymentLinkRequest } from '../src/client';
+import type { CheckoutSessionRequest, MerchantAccountTransferRequest, MobileMoneyPayoutRequest, PaymentLinkRequest, WalletTransferRequest } from "../src/index.js";
+// import { MerchantAccountTransferRequest, MobileMoneyPayoutRequest, PaymentLinkRequest, CheckoutCustomer, CheckoutSessionRequest } from '../src/client';
 
 // Load .env from the current folder into process.env, if the file exists (built into Node,
 // no package needed). Variables already set in the shell are kept.
@@ -183,6 +183,18 @@ try {
   const reactivePaymentLink = await client.reactivatePaymentLink(newLinkId);
   console.log("Reactivate a Payment Link for ", reactivePaymentLink);
 
+  const createCheckout : CheckoutSessionRequest = {
+    amount: 100, 
+    currency: "MWK",
+    reference: "1234",
+    description: "NA",
+    returnUrl: "https://docs.primepay.mw/api-reference/transfers/transfer-to-a-merchant-account",
+    cancelUrl: "https://docs.primepay.mw/api-reference/transfers/transfer-to-a-merchant-account",
+    idempotencyKey: "0987654321"
+  } 
+  // `await` again: without it you print the Promise ("Promise { <pending> }"), not the session.
+  const checkoutSession = await client.createCheckoutSession(createCheckout);
+  console.log("Created a checkout Session ", checkoutSession);
 
 } catch (err) {
   if (err instanceof PrimePayError) {
