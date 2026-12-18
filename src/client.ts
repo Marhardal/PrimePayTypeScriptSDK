@@ -141,6 +141,58 @@ export interface PaymentLinkRequest {
   idempotencyKey?: string;
 }
 
+/** The customer paying a checkout session. Every field is optional. */
+export interface CheckoutCustomer {
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+  phone?: string;
+}
+
+/** One line on a checkout session, such as "2 × Goat". */
+export interface CheckoutLineItem {
+  /** What is being bought, shown to the customer. */
+  name: string;
+  /** Optional extra detail shown to the customer. */
+  description?: string;
+  /** How many. */
+  quantity: number;
+  /** The price of one, in major units. */
+  unitAmount: number;
+}
+
+/**
+ * A new hosted checkout session, for `createCheckoutSession`.
+ *
+ * Fields here are camelCase like the rest of the SDK. PrimePay's checkout API wants
+ * snake_case (`return_url`, `line_items`, ...), and `createCheckoutSession` renames them for
+ * you, the way a `[JsonPropertyName("return_url")]` attribute would in C#.
+ */
+export interface CheckoutSessionRequest {
+  /** The total to charge, in major units (e.g. 5000 for MWK 5,000). Must be more than 0. */
+  amount: number;
+  /** Three-letter currency code, such as "MWK". */
+  currency: string;
+  /** Your own reference for this checkout, such as an order ID. */
+  reference: string;
+  /** Shown to the customer on the checkout page. */
+  description: string;
+  /** Where PrimePay sends the customer after they pay. */
+  returnUrl: string;
+  /** Where PrimePay sends the customer if they cancel. */
+  cancelUrl: string;
+  /** Optional customer details, to fill in the checkout page for them. */
+  customer?: CheckoutCustomer;
+  /** Optional breakdown of what is being bought. */
+  lineItems?: CheckoutLineItem[];
+  /** Optional string key/value pairs stored with the session (a `Dictionary<string, string>`). */
+  metadata?: Record<string, string>;
+  /** Optional: take the payment on behalf of this sub-merchant. */
+  subMerchantAccountCode?: string;
+  /** Required. Reuse the same key when retrying so only one session is created. */
+  idempotencyKey: string;
+}
+
 /** Options for a GET request. Internal, so not exported. */
 interface GetOptions {
   /** Query string values. `undefined` values are left out. */
@@ -566,6 +618,92 @@ export class Client {
     );
   }
 
+  /**
+   * Creates a hosted checkout session: a PrimePay page where the customer pays.
+   * 💸 Money moves once the customer pays.
+   *
+   * Send the customer to the URL in the result, then check the outcome with
+   * `getCheckOutSession` (or your callback). Expire an unpaid one with `cancelCheckoutSession`.
+   *
+   * @param request The session. `idempotencyKey` is required: reuse the same key when you
+   *   retry, so only one session is created (use your own order ID).
+   * @returns The checkout session, with its ID and the URL to send the customer to.
+   * @throws TypeError if a required value is missing or `amount` is not a positive number.
+   */
+  async createCheckoutSession(request: CheckoutSessionRequest): Promise<PrimePayObject> {
+    const {
+      amount,
+      currency,
+      reference,
+      description,
+      returnUrl,
+      cancelUrl,
+      customer,
+      lineItems,
+      metadata,
+      subMerchantAccountCode,
+      idempotencyKey,
+    } = request;
+    requireAmount(amount);
+    requireText("currency", currency);
+    requireText("reference", reference);
+    requireText("description", description);
+    requireText("returnUrl", returnUrl);
+    requireText("cancelUrl", cancelUrl);
+    requireText("idempotencyKey", idempotencyKey);
+
+    // snake_case names: the checkout API is the one part of PrimePay that uses them.
+    const body: Record<string, unknown> = {
+      amount,
+      currency: currency.trim(),
+      reference: reference.trim(),
+      description,
+      return_url: returnUrl.trim(),
+      cancel_url: cancelUrl.trim(),
+    };
+    if (customer !== undefined) {
+      body["customer"] = withoutUndefined({
+        first_name: customer.firstName,
+        last_name: customer.lastName,
+        email: customer.email,
+        phone: customer.phone,
+      });
+    }
+    if (lineItems !== undefined) {
+      // `.map` turns each item into a new one, like LINQ's `.Select(...)`.
+      body["line_items"] = lineItems.map((item) =>
+        withoutUndefined({
+          name: item.name,
+          description: item.description,
+          quantity: item.quantity,
+          unit_amount: item.unitAmount,
+        }),
+      );
+    }
+    if (metadata !== undefined) body["metadata"] = metadata;
+    if (subMerchantAccountCode !== undefined) body["sub_merchant_account_code"] = subMerchantAccountCode;
+
+    return this.post<PrimePayObject>("checkout/sessions", body, idempotencyKey);
+  }
+
+  /**
+   * Expires a checkout session so it can no longer be paid. A session that is already paid
+   * stays paid: refund it with `refundPayment` instead.
+   *
+   * @param sessionId The checkout session's ID, as returned by `createCheckoutSession`.
+   * @param idempotencyKey Optional key for safe retries. A random one is used if left out.
+   * @returns The expired checkout session.
+   * @throws TypeError if `sessionId` is missing.
+   */
+  async cancelCheckoutSession(sessionId: string, idempotencyKey?: string): Promise<PrimePayObject> {
+    requireText("sessionId", sessionId);
+    return this.post<PrimePayObject>(
+      `checkout/sessions/${encodeURIComponent(sessionId.trim())}/expire`,
+      undefined,
+      idempotencyKey,
+    );
+  }
+
 
   // ---------------------------------------------------------------------------------------
   // Private helpers. Every public method goes through `get` or `post`.
@@ -664,4 +802,14 @@ function requireAmount(value: unknown): asserts value is number {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
     throw new TypeError("amount must be a number greater than 0.");
   }
+}
+
+/**
+ * Returns a copy of `value` without the keys whose value is `undefined`, so optional fields
+ * the caller left out are not sent at all.
+ */
+function withoutUndefined(value: Record<string, unknown>): Record<string, unknown> {
+  // Object.entries/fromEntries turn an object into [key, value] pairs and back, a bit like
+  // dict.Where(...).ToDictionary(...) in C#.
+  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined));
 }

@@ -699,6 +699,106 @@ describe.each([
   });
 });
 
+describe("createCheckoutSession", () => {
+  const session = {
+    amount: 10000,
+    currency: "MWK",
+    reference: " ORDER-1 ",
+    description: "Two goats",
+    returnUrl: " https://shop.example/thanks ",
+    cancelUrl: "https://shop.example/cart",
+    idempotencyKey: "checkout-1",
+  };
+
+  it("posts a snake_case body with the caller's idempotency key and unwraps data", async () => {
+    const { client, calls } = fakeClient({ body: { data: { id: "cs_1", url: "https://pay.example/cs_1" } } });
+
+    const result = await client.createCheckoutSession({
+      ...session,
+      customer: { firstName: "Chikondi", email: "chikondi@example.com" },
+      lineItems: [
+        { name: "Goat", quantity: 2, unitAmount: 5000 },
+        { name: "Delivery", description: "Blantyre", quantity: 1, unitAmount: 0 },
+      ],
+      metadata: { cart: "42" },
+      subMerchantAccountCode: "SUB-1",
+    });
+
+    const call = calls[0]!;
+    expect(call.method).toBe("POST");
+    expect(call.url).toBe("https://api.primepay.test/v1/checkout/sessions");
+    expect(call.headers["Idempotency-Key"]).toBe("checkout-1");
+    expect(JSON.parse(call.body!)).toEqual({
+      amount: 10000,
+      currency: "MWK",
+      reference: "ORDER-1",
+      description: "Two goats",
+      return_url: "https://shop.example/thanks",
+      cancel_url: "https://shop.example/cart",
+      customer: { first_name: "Chikondi", email: "chikondi@example.com" },
+      line_items: [
+        { name: "Goat", quantity: 2, unit_amount: 5000 },
+        { name: "Delivery", description: "Blantyre", quantity: 1, unit_amount: 0 },
+      ],
+      metadata: { cart: "42" },
+      sub_merchant_account_code: "SUB-1",
+    });
+    expect(result).toEqual({ id: "cs_1", url: "https://pay.example/cs_1" });
+  });
+
+  it("leaves out the optional fields when they are not given", async () => {
+    const { client, calls } = fakeClient();
+    await client.createCheckoutSession(session);
+    expect(Object.keys(JSON.parse(calls[0]!.body!)).sort()).toEqual(
+      ["amount", "cancel_url", "currency", "description", "reference", "return_url"],
+    );
+  });
+
+  it.each(["currency", "reference", "description", "returnUrl", "cancelUrl", "idempotencyKey"] as const)(
+    "rejects a blank %s before sending",
+    async (field) => {
+      const { client, calls } = fakeClient();
+      await expect(client.createCheckoutSession({ ...session, [field]: " " })).rejects.toThrow(`${field} is required.`);
+      expect(calls).toHaveLength(0);
+    },
+  );
+
+  it.each([0, -100, Number.NaN])("rejects the amount %s before sending", async (amount) => {
+    const { client, calls } = fakeClient();
+    await expect(client.createCheckoutSession({ ...session, amount })).rejects.toThrow(
+      "amount must be a number greater than 0.",
+    );
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("cancelCheckoutSession", () => {
+  it("posts with no body to the encoded session's expire path", async () => {
+    const { client, calls } = fakeClient({ body: { data: { id: "cs 1", status: "expired" } } });
+
+    const result = await client.cancelCheckoutSession(" cs 1 ", "cancel-1");
+
+    const call = calls[0]!;
+    expect(call.method).toBe("POST");
+    expect(call.url).toBe("https://api.primepay.test/v1/checkout/sessions/cs%201/expire");
+    expect(call.headers["Idempotency-Key"]).toBe("cancel-1");
+    expect(call.body).toBeUndefined();
+    expect(result).toEqual({ id: "cs 1", status: "expired" });
+  });
+
+  it("makes up an idempotency key when none is given", async () => {
+    const { client, calls } = fakeClient();
+    await client.cancelCheckoutSession("cs_1");
+    expect(calls[0]!.headers["Idempotency-Key"]).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it("rejects a blank session ID before sending", async () => {
+    const { client, calls } = fakeClient();
+    await expect(client.cancelCheckoutSession(" ")).rejects.toThrow("sessionId is required.");
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe("POST requests", () => {
   // `post` is private, so TypeScript would refuse `client.post(...)`. Tests may reach in with
   // a cast. Once you port a real POST method (e.g. createPayment), test through it instead.
