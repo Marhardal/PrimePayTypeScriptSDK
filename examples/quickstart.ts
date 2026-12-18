@@ -14,7 +14,8 @@
 import { Client, PrimePayError } from "../src/index.js";
 // `import type` brings in a type only (interfaces vanish at runtime, so there is nothing else
 // to import). Import from index.js, like real users would, not straight from client.ts.
-import type { WalletTransferRequest } from "../src/index.js";
+import type { MerchantAccountTransferRequest, WalletTransferRequest } from "../src/index.js";
+// import { MerchantAccountTransferRequest } from '../src/client';
 
 // Load .env from the current folder into process.env, if the file exists (built into Node,
 // no package needed). Variables already set in the shell are kept.
@@ -125,6 +126,18 @@ try {
   const walletTransfer = await client.transferToWallet(walletRequest);
   console.log("Wallet transfer", walletTransfer);
 
+  const merchantTransferRequest: MerchantAccountTransferRequest = {
+    amount: 100,
+    currency: "MWK",
+    description: "SDK quickstart test",
+    idempotencyKey: "quickstart-merchant-transfer-1",
+    accountCode: "52361480",
+    recipientType: "other_account",
+  } 
+
+  const MerchantTransfer = await client.transferToMerchantAccount(merchantTransferRequest);
+  console.log("Merchant transfer", MerchantTransfer);
+
   // const checkOutID = "";
   // if (checkOutID) {
   //   const checkout = await client.getCheckOutSession(checkOutID);
@@ -137,6 +150,8 @@ try {
       code: err.code,
       statusCode: err.statusCode,
       requestId: err.requestId,
+      // The full response: for validation errors it usually says which field is wrong.
+      body: err.body,
     });
     process.exit(1);
   }
