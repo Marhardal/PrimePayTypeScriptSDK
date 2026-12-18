@@ -620,6 +620,85 @@ describe("payBankAccount", () => {
   });
 });
 
+describe("createPaymentLink", () => {
+  it("posts the link with the given idempotency key and unwraps data", async () => {
+    const { client, calls } = fakeClient({ body: { data: { id: "PL-1", url: "https://pay.example/PL-1" } } });
+
+    const result = await client.createPaymentLink({
+      name: " Concert ticket ",
+      amount: 5000,
+      description: "Front row",
+      collectEmail: true,
+      idempotencyKey: "link-1",
+    });
+
+    const call = calls[0]!;
+    expect(call.method).toBe("POST");
+    expect(call.url).toBe("https://api.primepay.test/v1/payment-links");
+    expect(call.headers["Idempotency-Key"]).toBe("link-1");
+    expect(JSON.parse(call.body!)).toEqual({
+      name: "Concert ticket",
+      amount: 5000,
+      collectEmail: true,
+      description: "Front row",
+    });
+    expect(result).toEqual({ id: "PL-1", url: "https://pay.example/PL-1" });
+  });
+
+  it("defaults collectEmail to false, leaves out description and makes up a key", async () => {
+    const { client, calls } = fakeClient();
+    await client.createPaymentLink({ name: "Ticket", amount: 5000 });
+    const call = calls[0]!;
+    expect(JSON.parse(call.body!)).toEqual({ name: "Ticket", amount: 5000, collectEmail: false });
+    expect(call.headers["Idempotency-Key"]).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it("rejects a blank name before sending", async () => {
+    const { client, calls } = fakeClient();
+    await expect(client.createPaymentLink({ name: " ", amount: 5000 })).rejects.toThrow("name is required.");
+    expect(calls).toHaveLength(0);
+  });
+
+  it.each([0, -100, Number.NaN])("rejects the amount %s before sending", async (amount) => {
+    const { client, calls } = fakeClient();
+    await expect(client.createPaymentLink({ name: "Ticket", amount })).rejects.toThrow(
+      "amount must be a number greater than 0.",
+    );
+    expect(calls).toHaveLength(0);
+  });
+});
+
+// `describe.each` runs the same tests for both methods, like an NUnit [TestCase] on a fixture.
+describe.each([
+  ["deactivatePaymentLink", "deactivate"],
+  ["reactivatePaymentLink", "reactivate"],
+] as const)("%s", (method, action) => {
+  it("posts with no body to the encoded link ID", async () => {
+    const { client, calls } = fakeClient({ body: { data: { id: "PL 1", status: action } } });
+
+    const result = await client[method](" PL 1 ", "link-key");
+
+    const call = calls[0]!;
+    expect(call.method).toBe("POST");
+    expect(call.url).toBe(`https://api.primepay.test/v1/payment-links/PL%201/${action}`);
+    expect(call.headers["Idempotency-Key"]).toBe("link-key");
+    expect(call.body).toBeUndefined();
+    expect(result).toEqual({ id: "PL 1", status: action });
+  });
+
+  it("makes up an idempotency key when none is given", async () => {
+    const { client, calls } = fakeClient();
+    await client[method]("PL-1");
+    expect(calls[0]!.headers["Idempotency-Key"]).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it("rejects a blank link ID before sending", async () => {
+    const { client, calls } = fakeClient();
+    await expect(client[method](" ")).rejects.toThrow("linkId is required.");
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe("POST requests", () => {
   // `post` is private, so TypeScript would refuse `client.post(...)`. Tests may reach in with
   // a cast. Once you port a real POST method (e.g. createPayment), test through it instead.

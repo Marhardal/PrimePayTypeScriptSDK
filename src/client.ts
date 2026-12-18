@@ -122,6 +122,25 @@ export interface BankPayoutRequest {
   idempotencyKey: string;
 }
 
+/**
+ * A new payment link, for `createPaymentLink`.
+ */
+export interface PaymentLinkRequest {
+  /** What the link is for, shown to the customer, such as "Concert ticket". */
+  name: string;
+  /** The amount to charge, in major units (e.g. 5000 for MWK 5,000). Must be more than 0. */
+  amount: number;
+  /** Optional extra detail shown to the customer. */
+  description?: string;
+  /** Ask the customer for their email address. Defaults to false. */
+  collectEmail?: boolean;
+  /**
+   * Optional. Creating a link moves no money, so a random key is used if you leave it out.
+   * Pass your own to make retries safe (a retry then returns the same link, not a second one).
+   */
+  idempotencyKey?: string;
+}
+
 /** Options for a GET request. Internal, so not exported. */
 interface GetOptions {
   /** Query string values. `undefined` values are left out. */
@@ -489,6 +508,62 @@ export class Client {
     if (description !== undefined) body["description"] = description;
 
     return this.post<PrimePayObject>("payouts/bank", body, idempotencyKey);
+  }
+
+  /**
+   * Creates a payment link you can share with customers (by SMS, WhatsApp, email...).
+   * No money moves until a customer pays through the link.
+   *
+   * @param request The link. `idempotencyKey` is optional here.
+   * @returns The new payment link, with its ID and the URL to share.
+   * @throws TypeError if `name` is missing or `amount` is not a positive number.
+   */
+  async createPaymentLink(request: PaymentLinkRequest): Promise<PrimePayObject> {
+    // `collectEmail = false` is a default value while destructuring, like an optional
+    // parameter with a default in C# (`bool collectEmail = false`).
+    const { name, amount, description, collectEmail = false, idempotencyKey } = request;
+    requireText("name", name);
+    requireAmount(amount);
+
+    const body: Record<string, unknown> = { name: name.trim(), amount, collectEmail };
+    if (description !== undefined) body["description"] = description;
+
+    return this.post<PrimePayObject>("payment-links", body, idempotencyKey);
+  }
+
+  /**
+   * Stops a payment link from accepting payments. Undo it with `reactivatePaymentLink`.
+   *
+   * @param linkId The payment link's ID, as returned by `createPaymentLink`.
+   * @param idempotencyKey Optional key for safe retries. A random one is used if left out.
+   * @returns The updated payment link.
+   * @throws TypeError if `linkId` is missing.
+   */
+  async deactivatePaymentLink(linkId: string, idempotencyKey?: string): Promise<PrimePayObject> {
+    requireText("linkId", linkId);
+    // No body: the URL alone says what to do.
+    return this.post<PrimePayObject>(
+      `payment-links/${encodeURIComponent(linkId.trim())}/deactivate`,
+      undefined,
+      idempotencyKey,
+    );
+  }
+
+  /**
+   * Lets a deactivated payment link accept payments again.
+   *
+   * @param linkId The payment link's ID, as returned by `createPaymentLink`.
+   * @param idempotencyKey Optional key for safe retries. A random one is used if left out.
+   * @returns The updated payment link.
+   * @throws TypeError if `linkId` is missing.
+   */
+  async reactivatePaymentLink(linkId: string, idempotencyKey?: string): Promise<PrimePayObject> {
+    requireText("linkId", linkId);
+    return this.post<PrimePayObject>(
+      `payment-links/${encodeURIComponent(linkId.trim())}/reactivate`,
+      undefined,
+      idempotencyKey,
+    );
   }
 
 
