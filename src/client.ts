@@ -223,6 +223,21 @@ export interface PaymentRequest {
   idempotencyKey: string;
 }
 
+/**
+ * A refund, for `refundPayment`.
+ */
+export interface RefundRequest {
+  /**
+   * The amount to refund, in major units. Leave it out to refund everything that is left:
+   * the SDK then looks up the refundable amount first.
+   */
+  amount?: number;
+  /** Optional reason for the refund. */
+  reason?: string;
+  /** Required. Reuse the same key when retrying so the money is refunded only once. */
+  idempotencyKey: string;
+}
+
 /** Options for a GET request. Internal, so not exported. */
 interface GetOptions {
   /** Query string values. `undefined` values are left out. */
@@ -770,6 +785,51 @@ export class Client {
       body,
       request.idempotencyKey,
     );
+  }
+
+  /**
+   * Refunds all or part of a payment. 💸 Moves money.
+   *
+   * With no `amount` this is a full refund: PrimePay needs an amount, so the SDK first calls
+   * `getRefunds` to find what is left. That makes it the one method that may send two requests.
+   *
+   * @param reference The payment reference, such as "TXN-...".
+   * @param request The refund. `idempotencyKey` is required: reuse the same key when you
+   *   retry, so the money is refunded only once.
+   * @returns The refund. Follow it with `getRefund`, or list them all with `getRefunds`.
+   * @throws TypeError if `reference` or `idempotencyKey` is missing, or a given `amount` is
+   *   not a positive number.
+   * @throws Error if there is nothing left to refund (full refund only).
+   * @throws PrimePayError if PrimePay rejects the refund, or the refunds lookup has no
+   *   numeric `refundable`.
+   */
+  async refundPayment(reference: string, request: RefundRequest): Promise<PrimePayObject> {
+    const { reason, idempotencyKey } = request;
+    // `let`, not `const`: the amount may be filled in below.
+    let { amount } = request;
+    requireText("reference", reference);
+    requireText("idempotencyKey", idempotencyKey);
+    if (amount !== undefined) requireAmount(amount);
+
+    const ref = reference.trim();
+
+    // No amount means a full refund, so look up what is left.
+    if (amount === undefined) {
+      const refunds = await this.getRefunds(ref);
+      const refundable = refunds["refundable"];
+      if (typeof refundable !== "number") {
+        throw new PrimePayError("PrimePay's refunds response has no numeric 'refundable'.", { body: refunds });
+      }
+      if (refundable <= 0) {
+        throw new Error(`Payment ${ref} has nothing left to refund.`);
+      }
+      amount = refundable;
+    }
+
+    const body: Record<string, unknown> = { amount };
+    if (reason !== undefined) body["reason"] = reason;
+
+    return this.post<PrimePayObject>(`payments/${encodeURIComponent(ref)}/refunds`, body, idempotencyKey);
   }
 
 

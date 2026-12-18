@@ -891,6 +891,75 @@ describe("createPayment and createSubMerchantPayment", () => {
   });
 });
 
+describe("refundPayment", () => {
+  it("posts a partial refund with the caller's key and unwraps data", async () => {
+    const { client, calls } = fakeClient({ body: { data: { reference: "RF-1", amount: 1000 } } });
+
+    const result = await client.refundPayment(" TXN 1 ", { amount: 1000, reason: "Damaged", idempotencyKey: "refund-1" });
+
+    expect(calls).toHaveLength(1);
+    const call = calls[0]!;
+    expect(call.method).toBe("POST");
+    expect(call.url).toBe("https://api.primepay.test/v1/payments/TXN%201/refunds");
+    expect(call.headers["Idempotency-Key"]).toBe("refund-1");
+    expect(JSON.parse(call.body!)).toEqual({ amount: 1000, reason: "Damaged" });
+    expect(result).toEqual({ reference: "RF-1", amount: 1000 });
+  });
+
+  it("leaves out reason when it is not given", async () => {
+    const { client, calls } = fakeClient();
+    await client.refundPayment("TXN-1", { amount: 1000, idempotencyKey: "refund-1" });
+    expect(JSON.parse(calls[0]!.body!)).toEqual({ amount: 1000 });
+  });
+
+  it("looks up the refundable amount first for a full refund", async () => {
+    // The fake answers every request the same way, which is enough here: the GET reads
+    // `refundable`, and the POST's answer is returned as is.
+    const { client, calls } = fakeClient({ body: { data: { refundable: 3000, refunds: [] } } });
+
+    await client.refundPayment("TXN-1", { idempotencyKey: "refund-all" });
+
+    expect(calls).toHaveLength(2);
+    expect(calls[0]!.method).toBe("GET");
+    expect(calls[0]!.url).toBe("https://api.primepay.test/v1/payments/TXN-1/refunds");
+    expect(calls[1]!.method).toBe("POST");
+    expect(calls[1]!.headers["Idempotency-Key"]).toBe("refund-all");
+    expect(JSON.parse(calls[1]!.body!)).toEqual({ amount: 3000 });
+  });
+
+  it.each([0, -5])("refuses a full refund when the refundable amount is %s", async (refundable) => {
+    const { client, calls } = fakeClient({ body: { data: { refundable, refunds: [] } } });
+    await expect(client.refundPayment("TXN-1", { idempotencyKey: "refund-all" })).rejects.toThrow(
+      "Payment TXN-1 has nothing left to refund.",
+    );
+    expect(calls).toHaveLength(1); // only the lookup, no POST
+  });
+
+  it("throws PrimePayError when the lookup has no numeric refundable", async () => {
+    const { client, calls } = fakeClient({ body: { data: { refunds: [] } } });
+    const error = await catchPrimePayError(() => client.refundPayment("TXN-1", { idempotencyKey: "refund-all" }));
+    expect(error.message).toContain("refundable");
+    expect(calls).toHaveLength(1);
+  });
+
+  it.each([
+    ["reference", " ", "refund-1"],
+    ["idempotencyKey", "TXN-1", " "],
+  ])("rejects a blank %s before sending", async (field, reference, idempotencyKey) => {
+    const { client, calls } = fakeClient();
+    await expect(client.refundPayment(reference, { amount: 1000, idempotencyKey })).rejects.toThrow(`${field} is required.`);
+    expect(calls).toHaveLength(0);
+  });
+
+  it.each([0, -100, Number.NaN])("rejects the amount %s before sending", async (amount) => {
+    const { client, calls } = fakeClient();
+    await expect(client.refundPayment("TXN-1", { amount, idempotencyKey: "refund-1" })).rejects.toThrow(
+      "amount must be a number greater than 0.",
+    );
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe("POST requests", () => {
   // `post` is private, so TypeScript would refuse `client.post(...)`. Tests may reach in with
   // a cast. Once you port a real POST method (e.g. createPayment), test through it instead.
