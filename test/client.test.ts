@@ -799,6 +799,98 @@ describe("cancelCheckoutSession", () => {
   });
 });
 
+describe("createPayment and createSubMerchantPayment", () => {
+  const payment = {
+    amount: 5000,
+    currency: "MWK",
+    customerPhone: " +265990000000 ",
+    provider: "airtel",
+    merchantOrderId: " ORDER-7 ",
+    idempotencyKey: "order-7",
+  };
+  const requiredBody = {
+    amount: 5000,
+    currency: "MWK",
+    customerPhone: "+265990000000",
+    provider: "airtel",
+    merchantOrderId: "ORDER-7",
+  };
+
+  it("createPayment posts the charge with the caller's key and unwraps data", async () => {
+    const { client, calls } = fakeClient({ body: { data: { reference: "TXN-1", status: "pending" } } });
+
+    const result = await client.createPayment({
+      ...payment,
+      description: "Two goats",
+      email: "chikondi@example.com",
+      firstName: "Chikondi",
+      lastName: "Banda",
+      callbackUrl: "https://shop.example/primepay",
+      metadata: { cart: "42" },
+    });
+
+    const call = calls[0]!;
+    expect(call.method).toBe("POST");
+    expect(call.url).toBe("https://api.primepay.test/v1/payments/mobile-money");
+    expect(call.headers["Idempotency-Key"]).toBe("order-7");
+    expect(JSON.parse(call.body!)).toEqual({
+      ...requiredBody,
+      description: "Two goats",
+      email: "chikondi@example.com",
+      firstName: "Chikondi",
+      lastName: "Banda",
+      callbackUrl: "https://shop.example/primepay",
+      metadata: { cart: "42" },
+    });
+    expect(result).toEqual({ reference: "TXN-1", status: "pending" });
+  });
+
+  it("createPayment leaves out the optional fields when they are not given", async () => {
+    const { client, calls } = fakeClient();
+    await client.createPayment(payment);
+    expect(JSON.parse(calls[0]!.body!)).toEqual(requiredBody);
+  });
+
+  it("createSubMerchantPayment posts the same body to the encoded sub-merchant's path", async () => {
+    const { client, calls } = fakeClient({ body: { data: { reference: "TXN-2" } } });
+
+    const result = await client.createSubMerchantPayment(" SUB 1 ", payment);
+
+    const call = calls[0]!;
+    expect(call.url).toBe("https://api.primepay.test/v1/sub-merchants/SUB%201/payments/mobile-money");
+    expect(call.headers["Idempotency-Key"]).toBe("order-7");
+    expect(JSON.parse(call.body!)).toEqual(requiredBody);
+    expect(result).toEqual({ reference: "TXN-2" });
+  });
+
+  it("createSubMerchantPayment rejects a blank subMerchantCode before sending", async () => {
+    const { client, calls } = fakeClient();
+    await expect(client.createSubMerchantPayment(" ", payment)).rejects.toThrow("subMerchantCode is required.");
+    expect(calls).toHaveLength(0);
+  });
+
+  // `describe.each` runs every check below for both methods.
+  describe.each([
+    ["createPayment", (client: Client, request: typeof payment) => client.createPayment(request)],
+    ["createSubMerchantPayment", (client: Client, request: typeof payment) => client.createSubMerchantPayment("SUB-1", request)],
+  ] as const)("%s", (_name, send) => {
+    it.each(["currency", "customerPhone", "provider", "merchantOrderId", "idempotencyKey"] as const)(
+      "rejects a blank %s before sending",
+      async (field) => {
+        const { client, calls } = fakeClient();
+        await expect(send(client, { ...payment, [field]: " " })).rejects.toThrow(`${field} is required.`);
+        expect(calls).toHaveLength(0);
+      },
+    );
+
+    it.each([0, -100, Number.NaN])("rejects the amount %s before sending", async (amount) => {
+      const { client, calls } = fakeClient();
+      await expect(send(client, { ...payment, amount })).rejects.toThrow("amount must be a number greater than 0.");
+      expect(calls).toHaveLength(0);
+    });
+  });
+});
+
 describe("POST requests", () => {
   // `post` is private, so TypeScript would refuse `client.post(...)`. Tests may reach in with
   // a cast. Once you port a real POST method (e.g. createPayment), test through it instead.

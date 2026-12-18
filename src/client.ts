@@ -193,6 +193,36 @@ export interface CheckoutSessionRequest {
   idempotencyKey: string;
 }
 
+/**
+ * A mobile money charge, for `createPayment` and `createSubMerchantPayment`.
+ */
+export interface PaymentRequest {
+  /** The amount to charge, in major units (e.g. 5000 for MWK 5,000). Must be more than 0. */
+  amount: number;
+  /** Three-letter currency code, such as "MWK". */
+  currency: string;
+  /** The customer's phone number. They approve the charge on that phone. */
+  customerPhone: string;
+  /** Operator short code, such as "airtel" or "tnm" (see `listOperators`). */
+  provider: string;
+  /** Your own order ID. Look the payment up by it later with `getPaymentByOrderId`. */
+  merchantOrderId: string;
+  /** Optional description of the payment. */
+  description?: string;
+  /** Optional customer email. */
+  email?: string;
+  /** Optional customer first name. */
+  firstName?: string;
+  /** Optional customer last name. */
+  lastName?: string;
+  /** Optional URL PrimePay notifies when the payment's status changes. */
+  callbackUrl?: string;
+  /** Optional string key/value pairs stored with the payment. */
+  metadata?: Record<string, string>;
+  /** Required. Reuse the same key when retrying so the customer is charged only once. */
+  idempotencyKey: string;
+}
+
 /** Options for a GET request. Internal, so not exported. */
 interface GetOptions {
   /** Query string values. `undefined` values are left out. */
@@ -704,6 +734,44 @@ export class Client {
     );
   }
 
+  /**
+   * Charges a customer's mobile money account. 💸 Moves money.
+   *
+   * The customer gets a prompt on their phone to approve the charge, so the payment usually
+   * starts as pending. Check its status later with `getPayment` or `getPaymentByOrderId`,
+   * or wait for PrimePay to call your `callbackUrl`.
+   *
+   * @param request The charge. `idempotencyKey` is required: reuse the same key when you
+   *   retry, so the customer is charged only once (use your own order ID).
+   * @returns The payment, with its PrimePay reference (such as "TXN-...") and status.
+   * @throws TypeError if a required value is missing or `amount` is not a positive number.
+   */
+  async createPayment(request: PaymentRequest): Promise<PrimePayObject> {
+    return this.post<PrimePayObject>("payments/mobile-money", paymentBody(request), request.idempotencyKey);
+  }
+
+  /**
+   * Charges a customer's mobile money account on behalf of one of your sub-merchants.
+   * 💸 Moves money.
+   *
+   * Works like `createPayment`; the money goes to the sub-merchant.
+   *
+   * @param subMerchantCode The sub-merchant's code.
+   * @param request The charge, the same as for `createPayment`.
+   * @returns The payment, with its PrimePay reference and status.
+   * @throws TypeError if `subMerchantCode` or another required value is missing, or `amount`
+   *   is not a positive number.
+   */
+  async createSubMerchantPayment(subMerchantCode: string, request: PaymentRequest): Promise<PrimePayObject> {
+    requireText("subMerchantCode", subMerchantCode);
+    const body = paymentBody(request);
+    return this.post<PrimePayObject>(
+      `sub-merchants/${encodeURIComponent(subMerchantCode.trim())}/payments/mobile-money`,
+      body,
+      request.idempotencyKey,
+    );
+  }
+
 
   // ---------------------------------------------------------------------------------------
   // Private helpers. Every public method goes through `get` or `post`.
@@ -812,4 +880,33 @@ function withoutUndefined(value: Record<string, unknown>): Record<string, unknow
   // Object.entries/fromEntries turn an object into [key, value] pairs and back, a bit like
   // dict.Where(...).ToDictionary(...) in C#.
   return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined));
+}
+
+/**
+ * Checks a `PaymentRequest` and builds the JSON body shared by `createPayment` and
+ * `createSubMerchantPayment`. A plain function outside the class, like a private static
+ * helper in C#.
+ */
+function paymentBody(request: PaymentRequest): Record<string, unknown> {
+  const { amount, currency, customerPhone, provider, merchantOrderId, idempotencyKey } = request;
+  requireAmount(amount);
+  requireText("currency", currency);
+  requireText("customerPhone", customerPhone);
+  requireText("provider", provider);
+  requireText("merchantOrderId", merchantOrderId);
+  requireText("idempotencyKey", idempotencyKey);
+
+  return withoutUndefined({
+    amount,
+    currency: currency.trim(),
+    customerPhone: customerPhone.trim(),
+    provider: provider.trim(),
+    merchantOrderId: merchantOrderId.trim(),
+    description: request.description,
+    email: request.email,
+    firstName: request.firstName,
+    lastName: request.lastName,
+    callbackUrl: request.callbackUrl,
+    metadata: request.metadata,
+  });
 }
