@@ -130,9 +130,11 @@ try {
     amount: 100,
     currency: "MWK",
     description: "SDK quickstart test",
-    idempotencyKey: "quickstart-merchant-transfer-1",
+    idempotencyKey: "quickstart-merchant-transfer-2",
     accountCode: "52361480",
-    recipientType: "other_account",
+    // 52361480 is one of your own accounts (getMerchantAccount says recipientType: "own_account"),
+    // and PrimePay rejects "other_account" for it. Use the value the lookup returns.
+    recipientType: "own_account",
   } 
 
   const MerchantTransfer = await client.transferToMerchantAccount(merchantTransferRequest);
