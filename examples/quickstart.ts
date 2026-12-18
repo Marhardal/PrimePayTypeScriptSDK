@@ -12,6 +12,9 @@
 // immediately. Real users would write `import { Client } from "primepay"` instead.
 
 import { Client, PrimePayError } from "../src/index.js";
+// `import type` brings in a type only (interfaces vanish at runtime, so there is nothing else
+// to import). Import from index.js, like real users would, not straight from client.ts.
+import type { WalletTransferRequest } from "../src/index.js";
 
 // Load .env from the current folder into process.env, if the file exists (built into Node,
 // no package needed). Variables already set in the shell are kept.
@@ -105,6 +108,22 @@ try {
     const paymentLink = await client.getPaymentLink(paymentLinkId);
     console.log(`Payment Link ID ${paymentLinkId}`, paymentLink);
   }
+
+  // THIS MOVES MONEY every time the example runs. The fixed idempotency key means PrimePay
+  // carries it out only once: reruns get the same transfer back instead of sending again.
+  // Change the key only when you really want a new transfer.
+  //
+  // An interface is not a class, so there is no `new`: write an object literal and the
+  // compiler checks it has every required field (try deleting `currency` to see the error).
+  const walletRequest: WalletTransferRequest = {
+    amount: 100,
+    currency: "MWK",
+    phone: Phone,
+    description: "SDK quickstart test",
+    idempotencyKey: "quickstart-wallet-transfer-1",
+  };
+  const walletTransfer = await client.transferToWallet(walletRequest);
+  console.log("Wallet transfer", walletTransfer);
 
   // const checkOutID = "";
   // if (checkOutID) {
