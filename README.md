@@ -168,18 +168,37 @@ TODO.md           every method with its HTTP path, plus open follow-ups
 
 ## Releasing
 
-Published to npm by hand for now (a GitHub Actions workflow can take over later).
+### By hand
 
 1. Make sure the working tree is committed and `npm test` passes.
 2. Bump the version: `npm version patch` (0.1.0 → 0.1.1), `minor` (→ 0.2.0) or `major`.
-   This edits `package.json`, commits, and tags the commit, like bumping `<Version>` in a `.csproj`.
+   This edits `package.json`, commits, and tags the commit (`v0.1.1`), like bumping `<Version>`
+   in a `.csproj`.
 3. Preview what will be uploaded: `npm pack --dry-run` (only `dist/`, `README.md`, `LICENSE`
    and `package.json` should be listed).
 4. Publish: `npm publish`. The `prepublishOnly` script runs the typecheck, the tests and a
    fresh build first, and stops the publish if any of them fail.
 
-You need an npm account with two-factor authentication, and `npm login` once per machine.
-A published version can never be overwritten, so always bump before publishing again.
+You need an npm account with two-factor authentication (npm refuses to publish without it), and
+`npm login` once per machine. A published version can never be overwritten, so always bump
+before publishing again.
+
+### Through GitHub
+
+[.github/workflows/publish.yml](.github/workflows/publish.yml) publishes to npm whenever a
+GitHub Release is published, using npm's trusted publishing (no npm token stored in GitHub).
+One-time setup:
+
+1. Push the code to GitHub and add a matching `repository` field to `package.json`.
+2. Publish the first version by hand (above), so the package exists on npm.
+3. On npmjs.com, open the package → **Settings** → **Trusted publishing**, choose GitHub
+   Actions, and enter the repository and the workflow file name `publish.yml`.
+
+Then each release is: `npm version patch`, `git push --follow-tags`, and publish a GitHub
+Release for the new tag. The workflow refuses to publish if the tag does not match the
+version in `package.json`.
+
+### Package name
 
 The name `primepay` was free on npm when this project was created; if it is taken (or npm rejects
 it as too similar to another name), use a scope such as `@prosystemstech/primepay` and publish

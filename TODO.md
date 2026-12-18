@@ -79,5 +79,6 @@ Conventions the code follows:
   `transferToMerchantAccount` are confirmed working; the others are tested only with a fake fetch.
 - [ ] Replace `PrimePayObject` return types with real interfaces (`Payment`, `Refund`, `Payout`, ...).
 - [ ] Turn on `noUnusedLocals` in `tsconfig.json`, so stray editor auto-imports fail the typecheck.
-- [ ] An npm publish workflow (`.github/workflows/publish.yml`) once the package name and owner are settled.
+- [x] An npm publish workflow (`.github/workflows/publish.yml`). Still needs the one-time setup
+  in the README's "Through GitHub" section before it can publish.
 - [ ] When Node 22 reaches end-of-life (April 2027), raise `engines` and the CI matrix to 24+.

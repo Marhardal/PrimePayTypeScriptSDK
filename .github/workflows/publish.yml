@@ -1,0 +1,48 @@
+# Publishes the package to npm when you publish a GitHub Release.
+#
+# Uses npm "trusted publishing": npm trusts this repository and this workflow file, so no npm
+# token or password is stored in GitHub. Before it can work:
+#   1. The code is on GitHub and package.json has a matching "repository" URL.
+#   2. The package exists on npm (publish the first version by hand, with 2FA).
+#   3. On npmjs.com: the package -> Settings -> Trusted publishing -> GitHub Actions, with this
+#      repository and the workflow file name "publish.yml".
+#
+# To release: `npm version patch` (or minor/major), `git push --follow-tags`, then create a
+# GitHub Release for the new tag (for example v0.1.1) and publish it.
+
+name: publish
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  # Lets the job ask GitHub for a short-lived identity token, which npm checks instead of a
+  # password. It also lets npm attach provenance (a signed note of where the package was built).
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: npm
+      # Trusted publishing needs a recent npm (11.5.1 or later).
+      - run: npm install -g npm@latest
+      - run: npm ci
+      # Refuse to publish if the release tag does not match package.json's version, e.g. a
+      # release tagged v0.2.0 while package.json still says 0.1.0.
+      - name: Check the tag matches the package version
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Release tag $GITHUB_REF_NAME does not match package.json version $version." >&2
+            exit 1
+          fi
+      # prepublishOnly in package.json runs the typecheck, the tests and a fresh build first.
+      - run: npm publish
