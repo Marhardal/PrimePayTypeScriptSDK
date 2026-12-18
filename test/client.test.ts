@@ -508,6 +508,61 @@ describe("transferToMerchantAccount", () => {
   });
 });
 
+describe("payMobileMoney", () => {
+  const payout = {
+    amount: 15000,
+    currency: "MWK",
+    provider: "airtel",
+    phone: " +265990000000 ",
+    reference: "INV-100",
+    idempotencyKey: "po-1",
+  };
+
+  it("posts the payout with the caller's idempotency key and unwraps data", async () => {
+    const { client, calls } = fakeClient({ body: { data: { reference: "PO-1", status: "pending" } } });
+
+    const result = await client.payMobileMoney({ ...payout, recipientName: "Chikondi Banda", description: "Salary" });
+
+    const call = calls[0]!;
+    expect(call.method).toBe("POST");
+    expect(call.url).toBe("https://api.primepay.test/v1/payouts/mobile-money");
+    expect(call.headers["Idempotency-Key"]).toBe("po-1");
+    expect(JSON.parse(call.body!)).toEqual({
+      amount: 15000,
+      currency: "MWK",
+      provider: "airtel",
+      phone: "+265990000000",
+      reference: "INV-100",
+      recipientName: "Chikondi Banda",
+      description: "Salary",
+    });
+    expect(result).toEqual({ reference: "PO-1", status: "pending" });
+  });
+
+  it("leaves out the optional fields when they are not given", async () => {
+    const { client, calls } = fakeClient();
+    await client.payMobileMoney(payout);
+    const body = JSON.parse(calls[0]!.body!);
+    expect(body).not.toHaveProperty("recipientName");
+    expect(body).not.toHaveProperty("description");
+  });
+
+  it.each(["currency", "provider", "phone", "reference", "idempotencyKey"] as const)(
+    "rejects a blank %s before sending",
+    async (field) => {
+      const { client, calls } = fakeClient();
+      await expect(client.payMobileMoney({ ...payout, [field]: " " })).rejects.toThrow(`${field} is required.`);
+      expect(calls).toHaveLength(0);
+    },
+  );
+
+  it.each([0, -100, Number.NaN])("rejects the amount %s before sending", async (amount) => {
+    const { client, calls } = fakeClient();
+    await expect(client.payMobileMoney({ ...payout, amount })).rejects.toThrow("amount must be a number greater than 0.");
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe("POST requests", () => {
   // `post` is private, so TypeScript would refuse `client.post(...)`. Tests may reach in with
   // a cast. Once you port a real POST method (e.g. createPayment), test through it instead.
