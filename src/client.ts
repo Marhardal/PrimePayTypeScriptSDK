@@ -36,6 +36,25 @@ export interface ClientOptions {
   fetch?: typeof fetch;
 }
 
+/**
+ * A transfer to a PrimePay wallet, for `transferToWallet`.
+ *
+ * POST methods take one request object like this (a C# request class), so callers name
+ * each value: `transferToWallet({ amount: 5000, currency: "MWK", phone, idempotencyKey })`.
+ */
+export interface WalletTransferRequest {
+  /** The amount to send, in major units (e.g. 5000 for MWK 5,000). Must be more than 0. */
+  amount: number;
+  /** Three-letter currency code, such as "MWK". */
+  currency: string;
+  /** The wallet's phone number, such as "+265...". Check it first with `getWallet`. */
+  phone: string;
+  /** Optional note shown with the transfer. */
+  description?: string;
+  /** Required. Reuse the same key when retrying so the money moves only once. */
+  idempotencyKey: string;
+}
+
 /** Options for a GET request. Internal, so not exported. */
 interface GetOptions {
   /** Query string values. `undefined` values are left out. */
@@ -270,6 +289,31 @@ export class Client {
     return this.get<PrimePayObject>(`checkout/sessions/${encodeURIComponent(Id)}`);
   }
 
+  /**
+   * Sends money from your PrimePay balance to a PrimePay wallet. 💸 Moves money.
+   *
+   * Check the wallet first with `getWallet`, and follow the result with `getTransfer`.
+   *
+   * @param request The transfer. `idempotencyKey` is required: reuse the same key when you
+   *   retry, so PrimePay sends the money only once (use your own transfer or order ID).
+   * @returns The transfer, with its reference (such as "TRW-...") and status.
+   * @throws TypeError if a required value is missing or `amount` is not a positive number.
+   */
+  async transferToWallet(request: WalletTransferRequest): Promise<PrimePayObject> {
+    const { amount, currency, phone, description, idempotencyKey } = request;
+    requireAmount(amount);
+    requireText("currency", currency);
+    requireText("phone", phone);
+    requireText("idempotencyKey", idempotencyKey);
+
+    // Optional fields are added only when given, so PrimePay never receives `null`.
+    const body: Record<string, unknown> = { amount, currency: currency.trim(), phone: phone.trim() };
+    if (description !== undefined) body["description"] = description;
+
+    return this.post<PrimePayObject>("transfers/wallet", body, idempotencyKey);
+  }
+
+
   // ---------------------------------------------------------------------------------------
   // Private helpers. Every public method goes through `get` or `post`.
   // `private` works like in C#, but is checked only by the compiler; see #secretKey above for
@@ -359,5 +403,12 @@ export class Client {
 function requireText(name: string, value: unknown): asserts value is string {
   if (typeof value !== "string" || value.trim() === "") {
     throw new TypeError(`${name} is required.`);
+  }
+}
+
+/** Throws a TypeError unless `value` is a finite number greater than 0. */
+function requireAmount(value: unknown): asserts value is number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+    throw new TypeError("amount must be a number greater than 0.");
   }
 }

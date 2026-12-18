@@ -416,6 +416,42 @@ describe("getCheckOutSession", () => {
   });
 });
 
+describe("transferToWallet", () => {
+  const transfer = { amount: 5000, currency: "MWK", phone: "+265990000000", idempotencyKey: "tr-42" };
+
+  it("posts the transfer with the caller's idempotency key and unwraps data", async () => {
+    const { client, calls } = fakeClient({ body: { data: { reference: "TRW-1", status: "pending" } } });
+
+    const result = await client.transferToWallet({ ...transfer, description: "Rent" });
+
+    const call = calls[0]!;
+    expect(call.method).toBe("POST");
+    expect(call.url).toBe("https://api.primepay.test/v1/transfers/wallet");
+    expect(call.headers["Idempotency-Key"]).toBe("tr-42");
+    expect(call.headers["Secret-key"]).toBe("sk_test_123");
+    expect(JSON.parse(call.body!)).toEqual({ amount: 5000, currency: "MWK", phone: "+265990000000", description: "Rent" });
+    expect(result).toEqual({ reference: "TRW-1", status: "pending" });
+  });
+
+  it("leaves out the description when it is not given", async () => {
+    const { client, calls } = fakeClient();
+    await client.transferToWallet(transfer);
+    expect(JSON.parse(calls[0]!.body!)).not.toHaveProperty("description");
+  });
+
+  it.each(["currency", "phone", "idempotencyKey"] as const)("rejects a blank %s before sending", async (field) => {
+    const { client, calls } = fakeClient();
+    await expect(client.transferToWallet({ ...transfer, [field]: " " })).rejects.toThrow(`${field} is required.`);
+    expect(calls).toHaveLength(0);
+  });
+
+  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])("rejects the amount %s before sending", async (amount) => {
+    const { client, calls } = fakeClient();
+    await expect(client.transferToWallet({ ...transfer, amount })).rejects.toThrow("amount must be a number greater than 0.");
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe("POST requests", () => {
   // `post` is private, so TypeScript would refuse `client.post(...)`. Tests may reach in with
   // a cast. Once you port a real POST method (e.g. createPayment), test through it instead.
