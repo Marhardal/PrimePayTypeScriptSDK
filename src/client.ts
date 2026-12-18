@@ -98,6 +98,30 @@ export interface MobileMoneyPayoutRequest {
   idempotencyKey: string;
 }
 
+/**
+ * A payout to a bank account, for `payBankAccount`.
+ */
+export interface BankPayoutRequest {
+  /** The amount to send, in major units (e.g. 5000 for MWK 5,000). Must be more than 0. */
+  amount: number;
+  /** Three-letter currency code, such as "MWK". */
+  currency: string;
+  /** The recipient's bank code (see `getBanks`). */
+  bankCode: string;
+  /** The recipient's account number. Check it first with `getBank`. */
+  accountNumber: string;
+  /** The name on the bank account. */
+  accountName: string;
+  /** Your own reference for this payout, such as an invoice or order ID. */
+  reference: string;
+  /** Optional name of the person being paid. */
+  recipientName?: string;
+  /** Optional note shown with the payout. */
+  description?: string;
+  /** Required. Reuse the same key when retrying so the money moves only once. */
+  idempotencyKey: string;
+}
+
 /** Options for a GET request. Internal, so not exported. */
 interface GetOptions {
   /** Query string values. `undefined` values are left out. */
@@ -420,6 +444,51 @@ export class Client {
     if (description !== undefined) body["description"] = description;
 
     return this.post<PrimePayObject>("payouts/mobile-money", body, idempotencyKey);
+  }
+
+  /**
+   * Sends a payout to a bank account. 💸 Moves money.
+   *
+   * Find the bank code with `getBanks`, check the account first with `getBank`, and follow
+   * the result with `getPayout`.
+   *
+   * @param request The payout. `idempotencyKey` is required: reuse the same key when you
+   *   retry, so PrimePay sends the money only once.
+   * @returns The payout, with its PrimePay reference and status.
+   * @throws TypeError if a required value is missing or `amount` is not a positive number.
+   */
+  async payBankAccount(request: BankPayoutRequest): Promise<PrimePayObject> {
+    const {
+      amount,
+      currency,
+      bankCode,
+      accountNumber,
+      accountName,
+      reference,
+      recipientName,
+      description,
+      idempotencyKey,
+    } = request;
+    requireAmount(amount);
+    requireText("currency", currency);
+    requireText("bankCode", bankCode);
+    requireText("accountNumber", accountNumber);
+    requireText("accountName", accountName);
+    requireText("reference", reference);
+    requireText("idempotencyKey", idempotencyKey);
+
+    const body: Record<string, unknown> = {
+      amount,
+      currency: currency.trim(),
+      bankCode: bankCode.trim(),
+      accountNumber: accountNumber.trim(),
+      accountName: accountName.trim(),
+      reference: reference.trim(),
+    };
+    if (recipientName !== undefined) body["recipientName"] = recipientName;
+    if (description !== undefined) body["description"] = description;
+
+    return this.post<PrimePayObject>("payouts/bank", body, idempotencyKey);
   }
 
 
