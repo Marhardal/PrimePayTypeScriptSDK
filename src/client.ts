@@ -55,6 +55,27 @@ export interface WalletTransferRequest {
   idempotencyKey: string;
 }
 
+/**
+ * A transfer to a PrimePay merchant account, for `transferToMerchantAccount`.
+ */
+export interface MerchantAccountTransferRequest {
+  /** The amount to send, in major units (e.g. 5000 for MWK 5,000). Must be more than 0. */
+  amount: number;
+  /** Three-letter currency code, such as "MWK". */
+  currency: string;
+  /** The receiving merchant account's code. Check it first with `getMerchantAccount`. */
+  accountCode: string;
+  /**
+   * "own_account" to move money to another account you own, "other_account" to pay someone
+   * else. A union of string literals is TypeScript's lightweight stand-in for a C# enum.
+   */
+  recipientType: "own_account" | "other_account";
+  /** Optional note shown with the transfer. */
+  description?: string;
+  /** Required. Reuse the same key when retrying so the money moves only once. */
+  idempotencyKey: string;
+}
+
 /** Options for a GET request. Internal, so not exported. */
 interface GetOptions {
   /** Query string values. `undefined` values are left out. */
@@ -311,6 +332,39 @@ export class Client {
     if (description !== undefined) body["description"] = description;
 
     return this.post<PrimePayObject>("transfers/wallet", body, idempotencyKey);
+  }
+
+  /**
+   * Sends money from your PrimePay balance to a PrimePay merchant account. 💸 Moves money.
+   *
+   * Check the account first with `getMerchantAccount`, and follow the result with `getTransfer`.
+   *
+   * @param request The transfer. `idempotencyKey` is required: reuse the same key when you
+   *   retry, so PrimePay sends the money only once (use your own transfer or order ID).
+   * @returns The transfer, with its reference and status.
+   * @throws TypeError if a required value is missing, `amount` is not a positive number, or
+   *   `recipientType` is not "own_account" or "other_account".
+   */
+  async transferToMerchantAccount(request: MerchantAccountTransferRequest): Promise<PrimePayObject> {
+    const { amount, currency, accountCode, recipientType, description, idempotencyKey } = request;
+    requireAmount(amount);
+    requireText("currency", currency);
+    requireText("accountCode", accountCode);
+    // The type already limits recipientType, but plain JavaScript callers can pass anything.
+    if (recipientType !== "own_account" && recipientType !== "other_account") {
+      throw new TypeError("recipientType must be 'own_account' or 'other_account'.");
+    }
+    requireText("idempotencyKey", idempotencyKey);
+
+    const body: Record<string, unknown> = {
+      amount,
+      currency: currency.trim(),
+      accountCode: accountCode.trim(),
+      recipientType,
+    };
+    if (description !== undefined) body["description"] = description;
+
+    return this.post<PrimePayObject>("transfers/merchant-account", body, idempotencyKey);
   }
 
 

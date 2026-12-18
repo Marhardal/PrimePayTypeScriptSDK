@@ -452,6 +452,62 @@ describe("transferToWallet", () => {
   });
 });
 
+describe("transferToMerchantAccount", () => {
+  const transfer = {
+    amount: 2500,
+    currency: "MWK",
+    accountCode: "MA-001",
+    recipientType: "other_account" as const,
+    idempotencyKey: "tm-7",
+  };
+
+  it("posts the transfer with the caller's idempotency key and unwraps data", async () => {
+    const { client, calls } = fakeClient({ body: { data: { reference: "TRM-1", status: "pending" } } });
+
+    const result = await client.transferToMerchantAccount({ ...transfer, description: "Invoice 9" });
+
+    const call = calls[0]!;
+    expect(call.method).toBe("POST");
+    expect(call.url).toBe("https://api.primepay.test/v1/transfers/merchant-account");
+    expect(call.headers["Idempotency-Key"]).toBe("tm-7");
+    expect(JSON.parse(call.body!)).toEqual({
+      amount: 2500,
+      currency: "MWK",
+      accountCode: "MA-001",
+      recipientType: "other_account",
+      description: "Invoice 9",
+    });
+    expect(result).toEqual({ reference: "TRM-1", status: "pending" });
+  });
+
+  it("leaves out the description when it is not given", async () => {
+    const { client, calls } = fakeClient();
+    await client.transferToMerchantAccount({ ...transfer, recipientType: "own_account" });
+    const body = JSON.parse(calls[0]!.body!);
+    expect(body).not.toHaveProperty("description");
+    expect(body.recipientType).toBe("own_account");
+  });
+
+  it.each(["currency", "accountCode", "idempotencyKey"] as const)("rejects a blank %s before sending", async (field) => {
+    const { client, calls } = fakeClient();
+    await expect(client.transferToMerchantAccount({ ...transfer, [field]: " " })).rejects.toThrow(`${field} is required.`);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("rejects an unknown recipient type from JavaScript callers", async () => {
+    const { client, calls } = fakeClient();
+    const bad = { ...transfer, recipientType: "someone" } as unknown as typeof transfer;
+    await expect(client.transferToMerchantAccount(bad)).rejects.toThrow("recipientType must be 'own_account' or 'other_account'.");
+    expect(calls).toHaveLength(0);
+  });
+
+  it.each([0, -5, Number.NaN])("rejects the amount %s before sending", async (amount) => {
+    const { client, calls } = fakeClient();
+    await expect(client.transferToMerchantAccount({ ...transfer, amount })).rejects.toThrow("amount must be a number greater than 0.");
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe("POST requests", () => {
   // `post` is private, so TypeScript would refuse `client.post(...)`. Tests may reach in with
   // a cast. Once you port a real POST method (e.g. createPayment), test through it instead.
