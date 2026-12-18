@@ -34,7 +34,7 @@ Conventions the code follows:
 
 ## Payment links
 
-- [x] `getPaymentLink` — `GET {v}/payment-links/{id}`
+- [x] `getPaymentLink` — `GET {v}/payment-links/{linkId}`
 - [x] `createPaymentLink` — `POST {v}/payment-links`
 - [x] `createSubMerchantPaymentLink` 💸 — `POST {v}/sub-merchants/{subMerchantCode}/payment-links`
 - [x] `deactivatePaymentLink` — `POST {v}/payment-links/{linkId}/deactivate`
@@ -42,7 +42,7 @@ Conventions the code follows:
 
 ## Checkout sessions
 
-- [x] `getCheckOutSession` (Python: `get_checkout`) — `GET {v}/checkout/sessions/{id}`
+- [x] `getCheckOutSession` (Python: `get_checkout`) — `GET {v}/checkout/sessions/{sessionId}`
 - [x] `createCheckoutSession` 💸 — `POST {v}/checkout/sessions` (snake_case body)
 - [x] `cancelCheckoutSession` — `POST {v}/checkout/sessions/{sessionId}/expire`
 
@@ -50,7 +50,7 @@ Conventions the code follows:
 
 - [x] `listOperators` — `GET mobile-money/operators?country={country}` (unversioned)
 - [x] `getMobileMoneyPhone` (Python: `get_mobile_money`) — `GET {v}/payouts/mobile-money/recipient?provider=&phone=`
-- [x] `getBanks` — `GET {v}/payouts/banks`
+- [x] `getBanks` — `GET {v}/payouts/banks` → the list of banks
 - [x] `getBank` — `GET {v}/payouts/bank/recipient?bankCode=&accountNumber=`
   Also sends `accountNumber`, which the Python SDK does not.
 - [x] `getPayout` — `GET {v}/payouts/{reference}`
@@ -65,13 +65,13 @@ Conventions the code follows:
 - [x] `transferToWallet` 💸 — `POST {v}/transfers/wallet`
 - [x] `transferToMerchantAccount` 💸 — `POST {v}/transfers/merchant-account`
 
-## Small differences still open
+## Small differences (fixed)
 
-- [ ] `getBanks` returns the data as PrimePay sends it (the live API sends `{ banks: [...] }`).
-  The Python SDK returns just the list.
-- [ ] `getMobileMoneyPhone` does not trim `phone`; the Python SDK does.
-- [ ] `getPaymentLink(Id)` and `getCheckOutSession(Id)` use a capitalised `Id` parameter
-  (TypeScript style is camelCase: `id`), and the error message says "Id is required.".
+- [x] `getBanks` returns just the list, unpacking `{ banks: [...] }` (what the live API sends),
+  and throws `PrimePayError` if the data holds no list, like the Python SDK.
+- [x] `getMobileMoneyPhone` trims `phone`, like the Python SDK.
+- [x] `getPaymentLink(linkId)` and `getCheckOutSession(sessionId)` use camelCase parameter
+  names that match `deactivatePaymentLink` and `cancelCheckoutSession`.
 
 ## Later
 

@@ -361,7 +361,7 @@ export class Client {
    * Checks a mobile money number before you send a payout to it.
    *
    * @param provider Operator short code, such as "airtel" or "tnm" (see `listOperators`).
-   * @param phone The recipient's phone number.
+   * @param phone The recipient's phone number. Surrounding spaces are removed.
    * @returns The recipient's details, as PrimePay holds them.
    */
   async getMobileMoneyPhone(provider: string, phone: string): Promise<PrimePayObject>{
@@ -369,17 +369,23 @@ export class Client {
 
     requireText("phone", phone);
 
-    return this.get<PrimePayObject>("payouts/mobile-money/recipient", { query: { provider: provider, phone: phone}});
+    return this.get<PrimePayObject>("payouts/mobile-money/recipient", { query: { provider: provider, phone: phone.trim() } });
   }
 
   /**
    * Lists the banks you can send payouts to.
    *
-   * @returns PrimePay's data as sent: either a list of banks, or an object holding them in
-   *   `banks`. Use a bank's code with `getBank` and bank payouts.
+   * @returns The list of banks. Use a bank's code with `getBank` and `payBankAccount`.
+   * @throws PrimePayError if PrimePay's data is neither a list nor an object holding one in
+   *   `banks`.
    */
-  async getBanks(): Promise<PrimePayObject>{
-    return this.get<PrimePayObject>("payouts/banks");
+  async getBanks(): Promise<PrimePayObject[]>{
+    // `unknown` because PrimePay may send the list itself or `{ banks: [...] }`; check which.
+    const data = await this.get<unknown>("payouts/banks");
+    // Array.isArray is the runtime check for a list, like `data is IList` in C#.
+    if (Array.isArray(data)) return data as PrimePayObject[];
+    if (isObject(data) && Array.isArray(data["banks"])) return data["banks"] as PrimePayObject[];
+    throw new PrimePayError("PrimePay's banks response holds no list of banks.", { body: data });
   }
 
   /**
@@ -470,25 +476,25 @@ export class Client {
   /**
    * Looks up a payment link (the shareable link customers pay through).
    *
-   * @param Id The payment link's ID.
+   * @param linkId The payment link's ID, as returned by `createPaymentLink`.
    * @returns The payment link.
    */
-  async getPaymentLink(Id: string): Promise<PrimePayObject>{
-    requireText("Id", Id);
+  async getPaymentLink(linkId: string): Promise<PrimePayObject>{
+    requireText("linkId", linkId);
 
-    return this.get<PrimePayObject>(`payment-links/${encodeURIComponent(Id)}`);
+    return this.get<PrimePayObject>(`payment-links/${encodeURIComponent(linkId)}`);
   }
 
   /**
    * Looks up a hosted checkout session, for example to see whether the customer has paid.
    *
-   * @param Id The checkout session ID.
+   * @param sessionId The checkout session's ID, as returned by `createCheckoutSession`.
    * @returns The checkout session.
    */
-  async getCheckOutSession(Id: string): Promise<PrimePayObject>{
-    requireText("Id", Id);
+  async getCheckOutSession(sessionId: string): Promise<PrimePayObject>{
+    requireText("sessionId", sessionId);
 
-    return this.get<PrimePayObject>(`checkout/sessions/${encodeURIComponent(Id)}`);
+    return this.get<PrimePayObject>(`checkout/sessions/${encodeURIComponent(sessionId)}`);
   }
 
   /**

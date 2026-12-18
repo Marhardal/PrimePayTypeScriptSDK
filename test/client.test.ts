@@ -182,6 +182,13 @@ describe("getMobileMoneyPhone", () => {
     expect(recipient).toEqual({ name: "Test Recipient" });
   });
 
+  it("trims spaces around the phone number", async () => {
+    const { client, calls } = fakeClient();
+    await client.getMobileMoneyPhone("tnm", " +265990000000 ");
+    expect(calls[0]!.url).toContain("phone=%2B265990000000");
+    expect(calls[0]!.url).not.toContain("%20");
+  });
+
   it.each([
     ["", "+265990000000", "provider is required."],
     ["tnm", "  ", "phone is required."],
@@ -203,12 +210,20 @@ describe("getBanks", () => {
     expect(banks).toEqual([{ code: "NBM" }, { code: "STD" }]);
   });
 
-  it("returns an object holding the banks unchanged", async () => {
-    // getBanks does not unpack { banks: [...] } yet, unlike the Python SDK. If you add that,
-    // change this test to expect the list.
+  it("unpacks the list from { banks: [...] }, as the live API sends it", async () => {
     const { client } = fakeClient({ body: { data: { banks: [{ code: "NBM" }] } } });
-    expect(await client.getBanks()).toEqual({ banks: [{ code: "NBM" }] });
+    expect(await client.getBanks()).toEqual([{ code: "NBM" }]);
   });
+
+  it.each([{ banks: "none" }, { other: [] }, "text", null])(
+    "throws PrimePayError when the data %j holds no list",
+    async (data) => {
+      const { client } = fakeClient({ body: { data } });
+      const error = await catchPrimePayError(() => client.getBanks());
+      expect(error.message).toBe("PrimePay's banks response holds no list of banks.");
+      expect(error.body).toEqual(data);
+    },
+  );
 });
 
 describe("getBank", () => {
@@ -387,7 +402,7 @@ describe("getPaymentLink", () => {
 
   it.each(["", "  "])("rejects the blank ID %j before sending", async (id) => {
     const { client, calls } = fakeClient();
-    await expect(client.getPaymentLink(id)).rejects.toThrow("Id is required.");
+    await expect(client.getPaymentLink(id)).rejects.toThrow("linkId is required.");
     expect(calls).toHaveLength(0);
   });
 });
@@ -411,7 +426,7 @@ describe("getCheckOutSession", () => {
 
   it.each(["", "  "])("rejects the blank ID %j before sending", async (id) => {
     const { client, calls } = fakeClient();
-    await expect(client.getCheckOutSession(id)).rejects.toThrow("Id is required.");
+    await expect(client.getCheckOutSession(id)).rejects.toThrow("sessionId is required.");
     expect(calls).toHaveLength(0);
   });
 });
