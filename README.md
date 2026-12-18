@@ -3,8 +3,8 @@
 Server-side TypeScript/JavaScript client for the PrimePay payments API: mobile money (Airtel, TNM),
 payment links, checkout, payouts, transfers and refunds.
 
-> **Status: early starter.** Only `listOperators` and `getPayment` are implemented so far.
-> See [TODO.md](TODO.md) for the methods still to port.
+> **Status: 0.x.** Every endpoint of the PrimePay API is covered. Results are typed loosely
+> (`PrimePayObject`) for now, and the API may change before 1.0.
 
 > **Server-side only.** The client needs your PrimePay **secret key**. Never use it in browser,
 > React Native or other client-side code, where anyone could read the key.
@@ -14,7 +14,7 @@ payment links, checkout, payouts, transfers and refunds.
 Requires Node.js 22 or later (it uses Node's built-in `fetch`; there are no runtime dependencies).
 
 ```bash
-npm install primepay   # not published yet
+npm install primepay
 ```
 
 ```ts
@@ -51,8 +51,38 @@ Every method returns the `data` part of PrimePay's JSON response.
 | PrimePay returns an error, or a response that is not JSON | `PrimePayError` (`message`, `code`, `statusCode`, `requestId`, `body`) |
 | Network failure or timeout | fetch's own error (a timeout has `name === "TimeoutError"`) |
 
-Money-moving methods will require an idempotency key: a value that stays the same when you
-retry the same request, such as your own order ID. PrimePay carries out a request only once per key.
+### Methods
+
+| Area | Look up | Create / act |
+| --- | --- | --- |
+| Payments | `getPayment`, `getPaymentByOrderId` | `createPayment` 💸, `createSubMerchantPayment` 💸 |
+| Refunds | `getRefunds`, `getRefund` | `refundPayment` 💸 |
+| Payment links | `getPaymentLink` | `createPaymentLink`, `createSubMerchantPaymentLink` 💸, `deactivatePaymentLink`, `reactivatePaymentLink` |
+| Checkout | `getCheckOutSession` | `createCheckoutSession` 💸, `cancelCheckoutSession` |
+| Payouts | `listOperators`, `getMobileMoneyPhone`, `getBanks`, `getBank`, `getPayout` | `payMobileMoney` 💸, `payBankAccount` 💸 |
+| Transfers | `getWallet`, `getMerchantAccount`, `getTransfer` | `transferToWallet` 💸, `transferToMerchantAccount` 💸 |
+
+Each method has doc comments, so your editor shows its parameters and what it returns.
+
+### Idempotency keys (💸 methods)
+
+Methods marked 💸 move money and **require** an `idempotencyKey`: a value that names one
+operation, such as your own order or payout ID. Reuse the same key when you retry after a
+timeout or network error, and PrimePay carries out the request only once. A new key means a
+new payment.
+
+```ts
+const payment = await client.createPayment({
+  amount: 5000,
+  currency: "MWK",
+  customerPhone: "+265...",
+  provider: "airtel",
+  merchantOrderId: "ORDER-1001",
+  idempotencyKey: "ORDER-1001",
+});
+```
+
+The other POST methods accept an optional `idempotencyKey` and use a random one if you leave it out.
 
 ## Working on the SDK
 
@@ -110,17 +140,17 @@ test/
   client.test.ts  tests, using a fake fetch (no network)
 examples/
   quickstart.ts   runnable example
-TODO.md           methods still to port, with their HTTP paths and body fields
+TODO.md           every method with its HTTP path, plus open follow-ups
 ```
 
-### Porting a method
+### Adding a method
 
-1. Pick a method from [TODO.md](TODO.md).
-2. Copy `getPayment` (for a GET) in [src/client.ts](src/client.ts) and change the path, or call
-   `this.post(path, body, idempotencyKey)` for a POST.
+1. Copy a similar method in [src/client.ts](src/client.ts): `getPayment` for a GET, or
+   `payMobileMoney` for a POST with a request object.
+2. Export any new request type from [src/index.ts](src/index.ts).
 3. Add tests in [test/client.test.ts](test/client.test.ts): check the URL, method, headers and
    body the fake fetch received, plus the argument checks.
-4. `npm run typecheck` and `npm test`, then tick it off in TODO.md.
+4. `npm run typecheck` and `npm test`, then add it to TODO.md and the methods table above.
 
 ### Notes for C# developers
 
@@ -136,11 +166,24 @@ TODO.md           methods still to port, with their HTTP paths and body fields
 - The toolchain: `tsc` checks types, `tsup` bundles for publishing, `tsx` runs `.ts` files directly,
   `vitest` runs tests.
 
-## Releasing (later)
+## Releasing
 
-Not set up yet. Planned: a GitHub Actions workflow that runs `npm publish` on a version tag.
+Published to npm by hand for now (a GitHub Actions workflow can take over later).
+
+1. Make sure the working tree is committed and `npm test` passes.
+2. Bump the version: `npm version patch` (0.1.0 → 0.1.1), `minor` (→ 0.2.0) or `major`.
+   This edits `package.json`, commits, and tags the commit, like bumping `<Version>` in a `.csproj`.
+3. Preview what will be uploaded: `npm pack --dry-run` (only `dist/`, `README.md`, `LICENSE`
+   and `package.json` should be listed).
+4. Publish: `npm publish`. The `prepublishOnly` script runs the typecheck, the tests and a
+   fresh build first, and stops the publish if any of them fail.
+
+You need an npm account with two-factor authentication, and `npm login` once per machine.
+A published version can never be overwritten, so always bump before publishing again.
+
 The name `primepay` was free on npm when this project was created; if it is taken (or npm rejects
-it as too similar to another name), use a scope such as `@prosystemstech/primepay`.
+it as too similar to another name), use a scope such as `@prosystemstech/primepay` and publish
+the first time with `npm publish --access public`.
 
 ## License
 
