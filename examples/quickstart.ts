@@ -14,8 +14,8 @@
 import { Client, PrimePayError } from "../src/index.js";
 // `import type` brings in a type only (interfaces vanish at runtime, so there is nothing else
 // to import). Import from index.js, like real users would, not straight from client.ts.
-import type { MerchantAccountTransferRequest, WalletTransferRequest } from "../src/index.js";
-// import { MerchantAccountTransferRequest } from '../src/client';
+import type { MerchantAccountTransferRequest, MobileMoneyPayoutRequest, WalletTransferRequest } from "../src/index.js";
+// import { MerchantAccountTransferRequest, MobileMoneyPayoutRequest } from '../src/client';
 
 // Load .env from the current folder into process.env, if the file exists (built into Node,
 // no package needed). Variables already set in the shell are kept.
@@ -145,6 +145,17 @@ try {
   //   const checkout = await client.getCheckOutSession(checkOutID);
   //   console.log(`Checkout Session ID ${checkOutID}`, checkout);
   // }
+
+  const mobilePayoutReq : MobileMoneyPayoutRequest = {
+    amount: 100,
+    currency: "MWK",
+    provider: "Airtel",
+    phone: "+265998784631",
+    reference: "12345",
+    idempotencyKey: "265998784631"
+  }
+  const MobileMoneyPayoutRequest = await client.payMobileMoney(mobilePayoutReq);
+  console.log("Pay Mobile Money ", MobileMoneyPayoutRequest);
 
 } catch (err) {
   if (err instanceof PrimePayError) {
