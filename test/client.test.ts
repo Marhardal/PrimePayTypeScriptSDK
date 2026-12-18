@@ -960,6 +960,80 @@ describe("refundPayment", () => {
   });
 });
 
+describe("createSubMerchantPaymentLink", () => {
+  const link = { name: " Goat ", amount: 5000, idempotencyKey: "sub-link-1" };
+
+  it("posts the link to the encoded sub-merchant's path with the caller's key", async () => {
+    const { client, calls } = fakeClient({ body: { data: { id: "PL-9", url: "https://pay.example/PL-9" } } });
+
+    const result = await client.createSubMerchantPaymentLink(" SUB 1 ", {
+      ...link,
+      description: "Healthy goat",
+      collectEmail: true,
+      usage: "once",
+      expiresIn: "7d",
+      items: [
+        { name: "Goat", quantity: 1, unitAmount: 4500 },
+        { name: "Rope", description: "2 m", quantity: 1, unitAmount: 500 },
+      ],
+    });
+
+    const call = calls[0]!;
+    expect(call.method).toBe("POST");
+    expect(call.url).toBe("https://api.primepay.test/v1/sub-merchants/SUB%201/payment-links");
+    expect(call.headers["Idempotency-Key"]).toBe("sub-link-1");
+    expect(JSON.parse(call.body!)).toEqual({
+      name: "Goat",
+      amount: 5000,
+      collectEmail: true,
+      description: "Healthy goat",
+      usage: "once",
+      expiresIn: "7d",
+      items: [
+        { name: "Goat", unitAmount: 4500, quantity: 1 },
+        { name: "Rope", unitAmount: 500, quantity: 1, description: "2 m" },
+      ],
+    });
+    expect(result).toEqual({ id: "PL-9", url: "https://pay.example/PL-9" });
+  });
+
+  it("defaults collectEmail to false and leaves out the optional fields", async () => {
+    const { client, calls } = fakeClient();
+    await client.createSubMerchantPaymentLink("SUB-1", link);
+    expect(JSON.parse(calls[0]!.body!)).toEqual({ name: "Goat", amount: 5000, collectEmail: false });
+  });
+
+  it.each(["name", "idempotencyKey"] as const)("rejects a blank %s before sending", async (field) => {
+    const { client, calls } = fakeClient();
+    await expect(client.createSubMerchantPaymentLink("SUB-1", { ...link, [field]: " " })).rejects.toThrow(
+      `${field} is required.`,
+    );
+    expect(calls).toHaveLength(0);
+  });
+
+  it("rejects a blank subMerchantCode before sending", async () => {
+    const { client, calls } = fakeClient();
+    await expect(client.createSubMerchantPaymentLink(" ", link)).rejects.toThrow("subMerchantCode is required.");
+    expect(calls).toHaveLength(0);
+  });
+
+  it.each([0, -100, Number.NaN])("rejects the amount %s before sending", async (amount) => {
+    const { client, calls } = fakeClient();
+    await expect(client.createSubMerchantPaymentLink("SUB-1", { ...link, amount })).rejects.toThrow(
+      "amount must be a number greater than 0.",
+    );
+    expect(calls).toHaveLength(0);
+  });
+
+  it("rejects an unknown usage before sending", async () => {
+    const { client, calls } = fakeClient();
+    // The cast lets the test pass a value TypeScript would refuse, as plain JavaScript could.
+    const request = { ...link, usage: "twice" } as unknown as Parameters<Client["createSubMerchantPaymentLink"]>[1];
+    await expect(client.createSubMerchantPaymentLink("SUB-1", request)).rejects.toThrow("usage must be 'once' or 'many'.");
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe("POST requests", () => {
   // `post` is private, so TypeScript would refuse `client.post(...)`. Tests may reach in with
   // a cast. Once you port a real POST method (e.g. createPayment), test through it instead.

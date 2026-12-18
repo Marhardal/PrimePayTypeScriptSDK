@@ -224,6 +224,25 @@ export interface PaymentRequest {
 }
 
 /**
+ * A new payment link for a sub-merchant, for `createSubMerchantPaymentLink`.
+ *
+ * `extends` works like inheriting from a base class in C#: this has every field of
+ * `PaymentLinkRequest` (name, amount, description, collectEmail) plus the ones below.
+ * `Omit<..., "idempotencyKey">` takes that one field out first, so it can be redeclared as
+ * required here.
+ */
+export interface SubMerchantPaymentLinkRequest extends Omit<PaymentLinkRequest, "idempotencyKey"> {
+  /** "once" for a link that can be paid only once, "many" for one that can be reused. */
+  usage?: "once" | "many";
+  /** Optional lifetime of the link, in PrimePay's format. */
+  expiresIn?: string;
+  /** Optional breakdown of what is being bought (the same shape as checkout line items). */
+  items?: CheckoutLineItem[];
+  /** Required. Reuse the same key when retrying so only one link is created. */
+  idempotencyKey: string;
+}
+
+/**
  * A refund, for `refundPayment`.
  */
 export interface RefundRequest {
@@ -626,6 +645,53 @@ export class Client {
     if (description !== undefined) body["description"] = description;
 
     return this.post<PrimePayObject>("payment-links", body, idempotencyKey);
+  }
+
+  /**
+   * Creates a payment link on behalf of one of your sub-merchants. 💸 The money goes to the
+   * sub-merchant when a customer pays through the link.
+   *
+   * @param subMerchantCode The sub-merchant's code.
+   * @param request The link. Unlike `createPaymentLink`, `idempotencyKey` is required here.
+   * @returns The new payment link, with its ID and the URL to share.
+   * @throws TypeError if `subMerchantCode`, `name` or `idempotencyKey` is missing, `amount`
+   *   is not a positive number, or `usage` is not "once" or "many".
+   */
+  async createSubMerchantPaymentLink(
+    subMerchantCode: string,
+    request: SubMerchantPaymentLinkRequest,
+  ): Promise<PrimePayObject> {
+    const { name, amount, description, collectEmail = false, usage, expiresIn, items, idempotencyKey } = request;
+    requireText("subMerchantCode", subMerchantCode);
+    requireText("name", name);
+    requireAmount(amount);
+    // The type already limits usage, but plain JavaScript callers can pass anything.
+    if (usage !== undefined && usage !== "once" && usage !== "many") {
+      throw new TypeError("usage must be 'once' or 'many'.");
+    }
+    requireText("idempotencyKey", idempotencyKey);
+
+    const body: Record<string, unknown> = { name: name.trim(), amount, collectEmail };
+    if (description !== undefined) body["description"] = description;
+    if (usage !== undefined) body["usage"] = usage;
+    if (expiresIn !== undefined) body["expiresIn"] = expiresIn;
+    if (items !== undefined) {
+      // camelCase here (unitAmount), unlike checkout sessions' unit_amount.
+      body["items"] = items.map((item) =>
+        withoutUndefined({
+          name: item.name,
+          unitAmount: item.unitAmount,
+          quantity: item.quantity,
+          description: item.description,
+        }),
+      );
+    }
+
+    return this.post<PrimePayObject>(
+      `sub-merchants/${encodeURIComponent(subMerchantCode.trim())}/payment-links`,
+      body,
+      idempotencyKey,
+    );
   }
 
   /**
